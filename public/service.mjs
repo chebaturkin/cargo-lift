@@ -1,7 +1,28 @@
 const permanent = new Set(['INCOMPLETE_ROUND', 'UNKNOWN_ROUTE', 'UNKNOWN_ROUND']);
+const REQUEST_TIMEOUT = 8_500;
+
+async function callHttp(app, action, data) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+  try {
+    const response = await fetch(new URL('./api/action', document.baseURI), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ initData: app.initData, action, data }),
+      signal: controller.signal
+    });
+    const value = await response.json().catch(() => null);
+    if (!response.ok || !value) throw Object.assign(new Error(value?.error ?? 'Серверный режим пока недоступен'), { code: value?.code });
+    return value;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 export function createService(app) {
-  if (!app?.initData || typeof app.Serverless?.call !== 'function') return null;
+  const transport = document.querySelector('meta[name="lift-transport"]')?.content;
+  const http = transport === 'http';
+  if (!app?.initData || transport === 'demo' || (!http && typeof app.Serverless?.call !== 'function')) return null;
   const player = app.initDataUnsafe?.user?.id;
   const key = Number.isSafeInteger(player) ? `cargo-lift:pending:${player}` : null;
   const inFlight = new Map();
@@ -16,8 +37,9 @@ export function createService(app) {
   };
 
   function call(action, input = {}) {
+    if (http) return callHttp(app, action, input);
     return new Promise((resolve, reject) => {
-      const deadline = setTimeout(() => reject(new Error('Telegram request timed out')), 8500);
+      const deadline = setTimeout(() => reject(new Error('Telegram request timed out')), REQUEST_TIMEOUT);
       app.Serverless.call('lift', { ...input, action }, (error, value) => {
         clearTimeout(deadline);
         if (error) reject(Object.assign(new Error(error.message), { code: error.parameters?.code }));

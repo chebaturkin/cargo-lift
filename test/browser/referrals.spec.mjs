@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { BOT, createReferralStore } from '../support/referral-store.mjs';
+import { signedLaunch } from '../support/telegram-launch.mjs';
 import { DEFAULT_ROUTE } from '../../tgcloud/lib/game/routes.js';
+import { createLiftServer } from '../../server/index.mjs';
 
 async function openMiniApp(context, store, player, start = null, { loseFinishReply = false } = {}) {
   const page = await context.newPage();
@@ -85,5 +91,104 @@ test('the official Telegram SDK compares an invited route and retries a lost rep
   } finally {
     await friendContext.close();
     store.close();
+  }
+});
+
+async function openHttpMiniApp(context, base, initData, { loseFinishReply = false } = {}) {
+  const page = await context.newPage();
+  const calls = [];
+  await page.route(`${base}/api/action`, async route => {
+    expect(route.request().headers().authorization).toBeUndefined();
+    const body = route.request().postDataJSON();
+    expect(body.initData).toBe(initData);
+    const response = await route.fetch();
+    calls.push({ query: { action: body.action, ...body.data }, result: await response.json() });
+    if (body.action === 'finish' && loseFinishReply) {
+      loseFinishReply = false;
+      await route.abort('internetdisconnected');
+    } else await route.fulfill({ response });
+  });
+  await page.clock.install();
+  const hash = new URLSearchParams({ tgWebAppData: initData, tgWebAppVersion: '8.0', tgWebAppPlatform: 'web' });
+  await page.goto(`${base}/#${hash}`);
+  return { page, calls };
+}
+
+test('signed Telegram previews play the same Node-hosted route across a server restart', async ({ context, browser }) => {
+  const temporary = await mkdtemp(new URL('../../.http-browser-test-', import.meta.url));
+  const token = randomBytes(32).toString('hex');
+  let now = Date.now();
+  const options = { token, botUsername: 'ParcelLiftBot', databasePath: join(temporary, 'lift.sqlite'), clock: () => now };
+  let server = createLiftServer(options);
+  const friendContext = await browser.newContext();
+  const advance = milliseconds => { now += milliseconds; };
+  const stop = async () => {
+    if (!server.listening) return;
+    const stopped = once(server, 'close');
+    server.close();
+    await stopped;
+  };
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const port = server.address().port;
+    const base = `http://127.0.0.1:${port}`;
+    const owner = await openHttpMiniApp(context, base, signedLaunch(token, 101, now));
+    const first = await playRoute(owner, { advance });
+    await owner.page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    const link = owner.page.getByRole('textbox', { name: 'Ссылка на рейс' });
+    await expect(link).toBeVisible();
+    const invitation = new URL(await link.inputValue());
+    expect(invitation.pathname).toBe('/ParcelLiftBot');
+
+    const guest = await openHttpMiniApp(friendContext, base, signedLaunch(token, 202, now, invitation.searchParams.get('startapp')), { loseFinishReply: true });
+    await expect(guest.page.locator('#instruction')).toHaveText(`Друг доставил ${first.result.delivered} из 6. Попробуй этот рейс`);
+    expect(guest.calls[0].result.route).toBe(DEFAULT_ROUTE);
+    expect(guest.calls[0].result.ruleset).toBe(1);
+    const response = await playRoute(guest, { advance });
+    expect(response.activated).toBe(true);
+    expect(response.comparison).toEqual(first.result);
+    await expect(guest.page.locator('#comparison')).toHaveText('Результат сохранён. Подтверждение ждёт связи');
+
+    await stop();
+    server = createLiftServer(options);
+    server.listen(port, '127.0.0.1');
+    await once(server, 'listening');
+    await guest.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(guest.page.locator('#comparison')).toContainText(`у друга ${first.result.delivered} из 6`);
+    const finishes = guest.calls.filter(({ query }) => query.action === 'finish');
+    expect(finishes).toHaveLength(2);
+    expect(finishes[1]).toEqual(finishes[0]);
+
+    await owner.page.getByRole('button', { name: 'Проверить ответ друга' }).click();
+    await expect(owner.page.locator('#share-status')).toHaveText(`Друг завершил рейс · ${response.result.delivered} из 6`);
+    expect(owner.calls.at(-1).result.activations).toBe(1);
+  } finally {
+    await friendContext.close();
+    await stop();
+    await rm(temporary, { recursive: true, force: true });
+  }
+});
+
+test('a Telegram preview on a server with no token can play without making API requests', async ({ context }) => {
+  const server = createLiftServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const page = await context.newPage();
+    const attempted = [];
+    page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) attempted.push(request.url()); });
+    const initData = signedLaunch(randomBytes(32).toString('hex'), 101, Date.now(), 'lift_000000000000000000000001');
+    const hash = new URLSearchParams({ tgWebAppData: initData, tgWebAppVersion: '8.0', tgWebAppPlatform: 'web' });
+    await page.goto(`${base}/#${hash}`);
+    const drop = page.getByRole('button', { name: 'Сбросить посылку' });
+    await drop.click();
+    await expect(page.getByRole('main')).toHaveAttribute('data-box', '1');
+    expect(attempted).toEqual([]);
+  } finally {
+    const stopped = once(server, 'close');
+    server.close();
+    await stopped;
   }
 });

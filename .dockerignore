@@ -1,0 +1,12 @@
+.git
+.github
+.tgcloud
+.env*
+*.env
+node_modules
+dist
+data
+*.sqlite*
+.http*-test-*
+playwright-report
+test-results

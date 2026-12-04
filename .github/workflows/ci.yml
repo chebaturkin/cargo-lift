@@ -1,0 +1,36 @@
+name: Check portable server
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ci.yml'
+      - '.dockerignore'
+      - 'Dockerfile'
+      - 'package*.json'
+      - 'public/**'
+      - 'scripts/**'
+      - 'server/**'
+      - 'test/**'
+      - 'tgcloud/lib/**'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: docker build --tag cargo-lift:check .
+      - run: docker run --detach --rm --name cargo-lift-check --publish 127.0.0.1:4392:4392 cargo-lift:check
+      - run: curl --fail --retry 5 --retry-connrefused http://127.0.0.1:4392/healthz
+      - if: always()
+        run: docker rm --force cargo-lift-check 2>/dev/null || true
