@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { BOT, createReferralStore } from '../support/referral-store.mjs';
 import { DEFAULT_ROUTE } from '../../tgcloud/lib/game/routes.js';
 
-async function openMiniApp(context, store, player, start = null) {
+async function openMiniApp(context, store, player, start = null, { loseFinishReply = false } = {}) {
   const page = await context.newPage();
   const calls = [];
   // Telegram validates real launch parameters in production. This adapter supplies the verified identity locally.
@@ -16,6 +16,11 @@ async function openMiniApp(context, store, player, start = null) {
     try {
       const result = await store.call(player, query.action, query, start);
       calls.push({ query, result });
+      if (query.action === 'finish' && loseFinishReply) {
+        loseFinishReply = false;
+        await route.abort('internetdisconnected');
+        return;
+      }
       await route.fulfill({ json: { ok: true, result } });
     } catch (error) {
       await route.fulfill({ status: 400, json: { ok: false, description: error.message, parameters: { code: error.code } } });
@@ -42,7 +47,7 @@ async function playRoute({ page, calls }, store) {
   return calls.find(({ query }) => query.action === 'finish').result;
 }
 
-test('the official Telegram SDK completes an invite for two isolated players against the real referral store', async ({ context, browser }) => {
+test('the official Telegram SDK compares an invited route and retries a lost reply once', async ({ context, browser }) => {
   const store = createReferralStore();
   const friendContext = await browser.newContext();
   try {
@@ -57,7 +62,7 @@ test('the official Telegram SDK completes an invite for two isolated players aga
     expect(invitation.pathname).toBe(`/${BOT}`);
     expect(code).toMatch(/^lift_[a-f0-9]{24}$/);
 
-    const guest = await openMiniApp(friendContext, store, 2, code);
+    const guest = await openMiniApp(friendContext, store, 2, code, { loseFinishReply: true });
     await expect(guest.page.locator('#instruction')).toHaveText(`Друг доставил ${first.result.delivered} из 6. Попробуй этот рейс`);
     expect(guest.calls[0].result.route).toBe(DEFAULT_ROUTE);
     expect(guest.calls[0].result.ruleset).toBe(1);
@@ -67,8 +72,12 @@ test('the official Telegram SDK completes an invite for two isolated players aga
     expect(response.activated).toBe(true);
     expect(response.comparison).toEqual(first.result);
     expect((await store.call(1, 'lookup', { code })).activations).toBe(1);
-    const guestFinish = guest.calls.find(({ query }) => query.action === 'finish');
-    expect(await store.call(2, 'finish', guestFinish.query, code)).toEqual(response);
+    await expect(guest.page.locator('#comparison')).toHaveText('Результат сохранён. Подтверждение ждёт связи');
+    await guest.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(guest.page.locator('#comparison')).toContainText(`у друга ${first.result.delivered} из 6`);
+    const finishCalls = guest.calls.filter(({ query }) => query.action === 'finish');
+    expect(finishCalls).toHaveLength(2);
+    expect(finishCalls[1]).toEqual(finishCalls[0]);
     expect((await store.call(1, 'lookup', { code })).activations).toBe(1);
 
     await owner.page.getByRole('button', { name: 'Проверить ответ друга' }).click();
