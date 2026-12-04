@@ -13,35 +13,8 @@
 </head>
 <body>
   <main class="game" data-phase="aim" data-box="0">
-    <header class="masthead">
-      <div>
-        <h1>Drop Duty</h1>
-        <p>Посылки в один тап</p>
-      </div>
-      <button class="sound" type="button" aria-label="Звук" aria-pressed="false" title="Звук">
-        <span class="sound-icon" aria-hidden="true"><i></i><i></i><i></i></span>
-      </button>
-    </header>
-
+    <h1 class="visually-hidden">Drop Duty</h1>
     <section class="machine" aria-label="Грузовой лифт">
-      <div class="control-panel">
-        <div class="display">
-          <span>Этаж</span>
-          <output id="floor" class="visually-hidden" aria-label="Текущий этаж">00</output>
-          <span class="floor-digits" aria-hidden="true">
-            <span class="floor-digit" data-digit="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-            <span class="floor-digit" data-digit="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-          </span>
-        </div>
-        <div class="manifest" role="group" aria-label="Рейс">
-          <button id="route-menu" class="route-menu" type="button" aria-label="Маршруты" aria-describedby="route-name" aria-haspopup="dialog">
-            <span id="route-name">Утренний рейс</span>
-          </button>
-          <div class="floors" id="floors" aria-label="Этажи маршрута">
-            <span class="current" data-floor="2" aria-current="step">02</span><span data-floor="4">04</span><span data-floor="7">07</span>
-          </div>
-        </div>
-      </div>
       <div class="shaft-frame">
         <canvas id="shaft" aria-label="Шахта лифта и движущаяся каретка"></canvas>
         <p class="aim-cue" id="aim-cue" aria-live="off" hidden></p>
@@ -66,6 +39,27 @@
           </div>
           <ul class="parcels" id="parcels" aria-label="Посылки рейса"></ul>
         </section>
+      </div>
+      <div class="control-panel" role="group" aria-label="Пульт лифта">
+        <div class="display">
+          <span>Этаж</span>
+          <output id="floor" class="visually-hidden" aria-label="Текущий этаж">00</output>
+          <span class="floor-digits" aria-hidden="true">
+            <span class="floor-digit" data-digit="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="floor-digit" data-digit="0"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          </span>
+        </div>
+        <div class="manifest" role="group" aria-label="Рейс">
+          <button id="route-menu" class="route-menu" type="button" aria-label="Маршруты" aria-describedby="route-name" aria-haspopup="dialog">
+            <span id="route-name">Утренний рейс</span>
+          </button>
+          <div class="floors" id="floors" aria-label="Этажи маршрута">
+            <span class="current" data-floor="2" aria-current="step">02</span><span data-floor="4">04</span><span data-floor="7">07</span>
+          </div>
+        </div>
+        <button class="sound" type="button" aria-label="Звук" aria-pressed="false" title="Звук">
+          <span class="sound-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
       </div>
       <div class="machine-foot" id="machine-foot"><span id="next-label">Лёгкая коробка · 2 этаж</span><span id="progress-label">Посылка 1 из 6</span></div>
 

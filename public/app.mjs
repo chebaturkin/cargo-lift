@@ -55,6 +55,7 @@ const aimLabels = { balanced: 'Баланс', left: 'Крен влево', right
 const balanceInstructions = { left: 'Груз слева. Добавь справа', right: 'Груз справа. Добавь слева', balanced: 'Сбрось в отмеченную зону' };
 const unloadInstructions = { left: 'После выгрузки груз слева', right: 'После выгрузки груз справа' };
 const medalNames = { bronze: 'Бронзовая медаль', silver: 'Серебряная медаль', gold: 'Золотая медаль' };
+const missTip = 'Дождись коробки над настилом';
 const retryTips = {
   slip: 'Уравновесь груз коробкой с другой стороны',
   miss: 'Отпусти коробку ближе к центру настила',
@@ -93,6 +94,8 @@ let immersiveRequested = false;
 let floorMarkers = [];
 let mastery = false;
 let backShown = false;
+let showedMissTip = false;
+let hintBeforeDrop = false;
 
 watchDialog(routesDialog, syncBackButton);
 watchDialog(shareDialog, syncBackButton);
@@ -227,7 +230,8 @@ function renderStatus() {
       }
     } else {
       const { fragileBlocksBalance, loadSide: side } = predictDrop(run);
-      showText(instruction, fragileBlocksBalance ? 'Положи рядом с хрупкой' : balanceInstructions[side]);
+      const guidance = fragileBlocksBalance ? 'Положи рядом с хрупкой' : balanceInstructions[side];
+      showText(instruction, hintBeforeDrop ? missTip : guidance);
     }
   } else if (run.phase === 'travel' || run.phase === 'arrival') {
     const deliveryCount = run.parcels.filter(parcel => parcel.status === 'delivered').length;
@@ -342,6 +346,7 @@ function renderReceipt() {
 function triggerDrop() {
   if (paused || loading || recording || routeMenu.isOpen() || run.phase !== 'aim' || dropQueued) return;
   message = '';
+  hintBeforeDrop = false;
   if (telegram && !immersiveRequested) {
     immersiveRequested = true;
     requestImmersive(telegram);
@@ -372,6 +377,7 @@ function startAgain(selected = route) {
   showPanel(pausePanel, false);
   elapsed = 0;
   message = '';
+  hintBeforeDrop = false;
   comparison.hidden = true;
   showPanel(shareButton, false);
   shareButton.disabled = false;
@@ -436,6 +442,11 @@ function playFrame(now) {
         const body = run.fallingOff.find(parcel => parcel.index === event.box);
         const side = body?.x < 0 ? 'влево' : 'вправо';
         message = event.reason === 'slip' ? `Груз соскользнул ${side}` : parcelStates[event.reason];
+        if (event.reason === 'miss' && !showedMissTip && !recording) {
+          showedMissTip = true;
+          hintBeforeDrop = true;
+          message = `Мимо. ${missTip}`;
+        }
         lastPhase = null;
       }
       if (event.kind === 'finish') {

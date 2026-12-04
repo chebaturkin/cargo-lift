@@ -86,22 +86,6 @@ button:disabled { cursor: default; }
   padding-left: max(var(--pad-inline), var(--safe-left));
   padding-right: max(var(--pad-inline), var(--safe-right));
 }
-.masthead {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  margin: 0 2px 14px;
-}
-.masthead h1 {
-  font-size: clamp(2.35rem, 8.5vw, 3.6rem);
-  line-height: .96;
-  font-weight: 700;
-  letter-spacing: -.075em;
-  white-space: nowrap;
-  margin: 0;
-}
-.masthead p { margin: 5px 0 0; color: var(--muted); font-size: .88rem; font-weight: 500; }
 .sound {
   appearance: none;
   width: 44px;
@@ -111,7 +95,7 @@ button:disabled { cursor: default; }
   padding: 0;
   flex: none;
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: var(--radius-key);
   background: var(--enamel);
   color: var(--ink);
   box-shadow: 0 2px 0 #d9d4c7;
@@ -131,10 +115,10 @@ button:disabled { cursor: default; }
 }
 .control-panel {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) 44px;
   gap: 10px;
-  align-items: stretch;
-  margin-bottom: 9px;
+  align-items: center;
+  margin-top: 8px;
 }
 .display {
   display: flex;
@@ -221,7 +205,7 @@ button:disabled { cursor: default; }
   background: #bfcbd0;
   box-shadow: 0 1px 0 #fff;
 }
-#shaft { display: block; width: 100%; height: clamp(248px, 47svh, 437px); touch-action: none; background: #bfcbd0; }
+#shaft { display: block; width: 100%; height: clamp(248px, 59svh, 479px); touch-action: none; background: #bfcbd0; }
 :is(.aim-cue, .delivery-cue) {
   position: absolute;
   top: 8px;
@@ -408,29 +392,28 @@ button:disabled { cursor: default; }
 .mastery { margin: 8px 0; padding: 8px 10px; border-inline-start: 3px solid #a37c46; background: #f5e8ca; }
 [data-mastery='true'] .route-menu { color: #755025; }
 
+@media (max-width: 600px) {
+  body { align-items: start; padding-block: 0; }
+  .game { --pad-block: 8px; }
+}
 @media (max-width: 430px) {
+  .control-panel { gap: 7px; }
+  .display { min-width: 76px; min-height: 44px; gap: 5px; }
   .route-menu { font-size: .84rem; }
   .floors span { padding-block: 3px; }
-}
-@media (max-width: 365px) {
   .manifest { display: grid; grid-template-rows: auto auto; justify-content: stretch; gap: 2px; }
   .route-menu { position: relative; min-height: 25px; }
   .route-menu::before { content: ''; position: absolute; inset: -2px 0 -18px; }
   .floors { pointer-events: none; }
 }
 @media (max-height: 695px) {
-  .masthead { margin-bottom: 9px; }
-  #shaft { height: clamp(185px, calc(47svh - var(--extra-inset-height)), 378px); }
+  #shaft { height: clamp(185px, calc(58svh - var(--extra-inset-height)), 399px); }
   .primary { min-height: 47px; }
 }
 @media (max-height: 590px) {
-  .game { --pad-block: 10px; }
-  .masthead { margin-bottom: 7px; }
-  .masthead h1 { font-size: 2.18rem; }
-  .masthead p { margin-top: 3px; font-size: .78rem; }
-  .control-panel { margin-bottom: 6px; }
-  #shaft { height: clamp(123px, calc(100svh - 287px - var(--extra-inset-height)), 322px); }
-  .game[data-phase='finished'] #shaft { height: clamp(174px, calc(100svh - 270px - var(--extra-inset-height)), 322px); }
+  .control-panel { margin-top: 6px; }
+  #shaft { height: clamp(123px, calc(100svh - 234px - var(--extra-inset-height)), 336px); }
+  .game[data-phase='finished'] #shaft { height: clamp(174px, calc(100svh - 226px - var(--extra-inset-height)), 336px); }
   .aim-cue { top: auto; right: 6px; bottom: 5px; padding: 2px 5px; font-size: .69rem; }
   .machine-foot { min-height: 28px; padding-top: 3px; }
   .controls { margin-top: 4px; }
@@ -442,8 +425,8 @@ button:disabled { cursor: default; }
   .receipt-tools button { min-height: 44px; }
 }
 @media (max-height: 470px) {
-  #shaft { height: clamp(98px, calc(100svh - 250px - var(--extra-inset-height)), 200px); }
-  .game[data-phase='finished'] #shaft { height: clamp(151px, calc(100svh - 277px - var(--extra-inset-height)), 200px); }
+  #shaft { height: clamp(98px, calc(100svh - 204px - var(--extra-inset-height)), 230px); }
+  .game[data-phase='finished'] #shaft { height: clamp(151px, calc(100svh - 221px - var(--extra-inset-height)), 230px); }
 }
 .dialog-exit {
   position: fixed;

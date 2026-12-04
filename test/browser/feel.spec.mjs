@@ -27,6 +27,34 @@ async function waitPhase(page, phase) {
 
 const canvasFrame = page => page.locator('#shaft').evaluate(canvas => canvas.toDataURL());
 
+for (const viewport of [{ width: 320, height: 425 }, { width: 390, height: 780 }]) {
+  test(`the ${viewport.width}×${viewport.height} first view starts with the shaft and a reachable control panel`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openGame(page);
+    const shaft = await page.locator('#shaft').boundingBox();
+    const panel = await page.locator('.control-panel').boundingBox();
+    expect(shaft.y).toBeLessThan(42);
+    expect(shaft.y + shaft.height).toBeLessThanOrEqual(panel.y);
+    await expect(page.getByRole('heading', { name: 'Drop Duty' })).toHaveCSS('clip-path', 'inset(50%)');
+    await expect(page.locator('.control-panel').getByRole('button', { name: 'Звук' })).toBeVisible();
+    await expect(page.locator('.control-panel').getByRole('button', { name: 'Маршруты' })).toBeVisible();
+    const drop = page.getByRole('button', { name: dropName });
+    await expect(drop).toBeInViewport({ ratio: 1 });
+    await drop.tap();
+    await expect(page.getByRole('main')).toHaveAttribute('data-box', '1');
+  });
+}
+
+test('the first missed placement teaches when to wait for the next drop', async ({ page }) => {
+  await openGame(page, { freeze: true });
+  await dropAt(page, -60);
+  await dropAt(page, 137);
+  await waitPhase(page, 'settle');
+  await expect(page.locator('#instruction')).toHaveText('Мимо. Дождись коробки над настилом');
+  await waitPhase(page, 'aim');
+  await expect(page.locator('#instruction')).toHaveText('Дождись коробки над настилом');
+});
+
 test('drop remains fully reachable inside the Telegram safe area on a short screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 525 });
   await openGame(page);
