@@ -1,33 +1,15 @@
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { createReferrals } from '../tgcloud/lib/referrals.js';
 import { DEFAULT_ROUTE } from '../tgcloud/lib/game/routes.js';
+import { BOT, createReferralStore } from './support/referral-store.mjs';
 
 const balanced = [190, 326, 778, 846, 1280, 1364];
 const tilted = [77, 151, 601, 657, 1093, 1194];
 
 function fixture(t) {
-  const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
-  db.exec(`
-    CREATE TABLE runs (
-      id TEXT PRIMARY KEY NOT NULL, player INTEGER NOT NULL, route TEXT NOT NULL, ruleset INTEGER NOT NULL,
-      opened INTEGER NOT NULL, challenge TEXT, result TEXT, completed INTEGER, first_round INTEGER,
-      UNIQUE (player, first_round)
-    );
-    CREATE TABLE challenges (
-      code TEXT PRIMARY KEY NOT NULL, run_id TEXT NOT NULL UNIQUE, owner INTEGER NOT NULL,
-      route TEXT NOT NULL, ruleset INTEGER NOT NULL, result TEXT NOT NULL
-    );
-  `);
-  let now = 100_000;
-  const run = async (sql, params) => ({ rows: db.prepare(sql).all(params) });
-  const get = async (sql, params) => db.prepare(sql).get(params);
-  const handler = createReferrals({ run, get }, { clock: () => now, botUsername: async () => 'CargoLiftExampleBot' });
-  const call = (player, action, input = {}, start = null) => handler({ ...input, action }, { player, start });
+  const { call, advance, close } = createReferralStore();
+  t.after(close);
   const open = (player, start = null) => call(player, 'open', { route: DEFAULT_ROUTE }, start);
-  const advance = () => { now += 60_000; };
 
   async function ownerInvite() {
     const { runId } = await open(1);
@@ -42,7 +24,7 @@ function fixture(t) {
 test('a valid invitation reuses the saved route and earns a single activation after replay', async t => {
   const { call, advance, open, ownerInvite } = fixture(t);
   const invite = await ownerInvite();
-  assert.equal(invite.url, `https://t.me/CargoLiftExampleBot?startapp=${invite.code}`);
+  assert.equal(invite.url, `https://t.me/${BOT}?startapp=${invite.code}`);
   const challenge = await call(2, 'lookup', {}, invite.code);
   assert.equal(challenge.route, DEFAULT_ROUTE);
   assert.equal(challenge.ownerResult.delivered, 6);
