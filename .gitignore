@@ -1,0 +1,7 @@
+/dist/
+/node_modules/
+/.tgcloud/
+/.env*
+/playwright-report/
+/test-results/
+.DS_Store
