@@ -108,7 +108,11 @@ function renderStatus() {
     progressLabel.textContent = `Посылка ${run.nextBox + 1} из ${run.route.boxes.length}`;
     if (run.nextBox === 0) {
       const target = challenge?.own ? null : challenge?.ownerResult ?? demoTarget();
-      instruction.textContent = target ? `Друг доставил ${target.delivered} из 6. Попробуй этот рейс` : (message || 'Сбрось коробку на платформу');
+      if (challenge?.own && challenge.friendResult) {
+        instruction.textContent = `Твой результат ${challenge.ownerResult.delivered}/6, у друга ${challenge.friendResult.delivered}/6`;
+      } else {
+        instruction.textContent = target ? `Друг доставил ${target.delivered} из 6. Попробуй этот рейс` : (message || 'Сбрось коробку на платформу');
+      }
     } else {
       instruction.textContent = 'Поймай положение каретки';
     }
@@ -143,7 +147,7 @@ async function confirmResult(completed, opening) {
   if (!id) return null;
   try {
     const outcome = await service.finish(id, completed.trace);
-    if (run === completed) renderComparison(outcome.result, outcome.comparison ?? challenge?.friendResult);
+    if (run === completed && outcome.comparison) renderComparison(outcome.result, outcome.comparison);
     return outcome;
   } catch {
     if (run === completed) {
@@ -168,7 +172,7 @@ function renderReceipt() {
     row.append(title, details);
     return row;
   }));
-  renderComparison(result, challenge?.friendResult ?? demoTarget(), !challenge);
+  renderComparison(result, demoTarget(), true);
   shareButton.hidden = false;
   if (service) verification = confirmResult(run, attempt);
 }

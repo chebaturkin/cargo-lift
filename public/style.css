@@ -179,6 +179,7 @@ button:disabled { cursor: default; }
   .game[data-phase='finished'] #shaft { height: clamp(166px, calc(100svh - 305px), 295px); }
   .primary { min-height: 44px; }
   .controls { margin-top: 9px; }
+  .receipt { justify-content: flex-start; }
   .instruction:empty { display: none; }
 }
 @media (max-height: 470px) {

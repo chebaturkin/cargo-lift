@@ -59,6 +59,22 @@ test('Telegram challenge submits the browser trace and shows the confirmed compa
   await expect(page.getByRole('button', { name: 'Проверить ответ друга' })).toBeVisible();
 });
 
+test('the owner can reopen a challenge and see the original comparison before playing again', async ({ page }) => {
+  const calls = [];
+  await page.exposeFunction('liftTestEndpoint', query => {
+    calls.push(query.action);
+    return { route: DEFAULT_ROUTE, ruleset: 1, own: true, ownerResult: { delivered: 6, integrity: 600 }, friendResult: { delivered: 4, integrity: 342 } };
+  });
+  await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({
+    contentType: 'text/javascript',
+    body: `window.Telegram={WebApp:{initData:'test-fixture',initDataUnsafe:{start_param:'lift_000000000000000000000001',user:{id:1}},
+      Serverless:{call(name,query,callback){window.liftTestEndpoint(query).then(value=>callback(null,value))}}}};`
+  }));
+  await page.goto('/');
+  await expect(page.getByText('Твой результат 6/6, у друга 4/6')).toBeVisible();
+  expect(calls).toEqual(['lookup']);
+});
+
 test('a short webview can copy the same route through a selectable field when clipboard access fails', async ({ browser, page }) => {
   await page.setViewportSize({ width: 320, height: 525 });
   await page.addInitScript(() => {
