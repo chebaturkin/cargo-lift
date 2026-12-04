@@ -5,7 +5,6 @@ const height = 432;
 const center = width / 2;
 const deckY = 312;
 const scale = 1 / UNITS_PER_PIXEL;
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const carton = {
   light: { face: '#ccaa70', side: '#a8804b', top: '#e5c38c', mark: '#55412c' },
@@ -38,7 +37,7 @@ function shaft(ctx, run) {
   ctx.fillStyle = backdrop;
   ctx.fillRect(0, 0, width, height);
 
-  const offset = run.phase === 'travel' && !reduceMotion.matches ? (run.tripProgress * 550) % 120 : 0;
+  const offset = run.phase === 'travel' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? (run.tripProgress * 550) % 120 : 0;
   ctx.fillStyle = '#1f302c';
   ctx.fillRect(46, 0, 7, height);
   ctx.fillRect(331, 0, 7, height);

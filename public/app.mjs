@@ -86,7 +86,7 @@ function renderStatus() {
   game.dataset.box = String(run.nextBox);
   const ready = run.phase === 'aim' && !loading;
   const done = run.phase === 'finished';
-  dropButton.disabled = !ready;
+  dropButton.disabled = !ready || paused;
   dropButton.hidden = done;
   againButton.hidden = !done;
   receipt.hidden = !done;
@@ -100,7 +100,9 @@ function renderStatus() {
     else marker.removeAttribute('aria-current');
   }
 
-  if (loading) {
+  if (paused) {
+    instruction.textContent = 'Рейс на паузе';
+  } else if (loading) {
     instruction.textContent = 'Загружаем рейс по приглашению';
   } else if (ready) {
     const box = run.route.boxes[run.nextBox];
@@ -116,12 +118,17 @@ function renderStatus() {
     } else {
       instruction.textContent = 'Поймай положение каретки';
     }
-  } else if (run.phase === 'travel') {
-    nextLabel.textContent = `Лифт едет на ${run.route.floors[run.stage]} этаж`;
-    instruction.textContent = 'Груз в пути';
-  } else if (run.phase === 'arrival') {
-    nextLabel.textContent = `Остановка на ${run.floor} этаже`;
-    instruction.textContent = 'Двери открываются';
+  } else if (run.phase === 'travel' || run.phase === 'arrival') {
+    const deliveryCount = run.parcels.filter(parcel => parcel.status === 'delivered').length;
+    progressLabel.textContent = `Доставлено ${deliveryCount} из ${run.route.boxes.length}`;
+    if (run.phase === 'travel') {
+      nextLabel.textContent = `Лифт едет на ${run.route.floors[run.stage]} этаж`;
+      instruction.textContent = 'Груз в пути';
+    } else {
+      nextLabel.textContent = `Остановка на ${run.floor} этаже`;
+      if (run.outgoing.length === 0) instruction.textContent = 'Двери открываются';
+      else instruction.textContent = run.outgoing.length === 1 ? 'Посылка доставлена' : 'Посылки доставлены';
+    }
   } else if (done) {
     nextLabel.textContent = 'Маршрут пройден';
     progressLabel.textContent = '';
@@ -220,10 +227,13 @@ function playFrame(now) {
 }
 
 function pause() {
-  if (run.trace.length === 0 || run.phase === 'finished') return;
+  if (paused || run.trace.length === 0 || run.phase === 'finished') return;
   paused = true;
   dropQueued = false;
   pausePanel.hidden = false;
+  lastPhase = null;
+  renderStatus();
+  resumeButton.focus({ preventScroll: true });
 }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -238,6 +248,8 @@ resumeButton.addEventListener('click', () => {
   pausePanel.hidden = true;
   previousTime = null;
   elapsed = 0;
+  lastPhase = null;
+  renderStatus();
   if (!dropButton.disabled) dropButton.focus({ preventScroll: true });
 });
 

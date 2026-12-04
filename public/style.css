@@ -47,10 +47,15 @@ button:focus-visible { outline: 3px solid #485976; outline-offset: 3px; }
 button:disabled { cursor: default; }
 
 .game {
+  --pad-inline: clamp(14px, 3.5vw, 25px);
+  --pad-block: var(--pad-inline);
+  --pad-top: max(var(--pad-block), env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
+  --pad-bottom: max(var(--pad-block), env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+  --extra-inset-height: calc(var(--pad-top) + var(--pad-bottom) - var(--pad-block) - var(--pad-block));
   width: min(100%, 500px);
-  padding: clamp(14px, 3.5vw, 25px);
-  padding-top: max(clamp(14px, 3.5vw, 25px), env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px));
-  padding-bottom: max(clamp(14px, 3.5vw, 25px), env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px));
+  padding-block: var(--pad-top) var(--pad-bottom);
+  padding-left: max(var(--pad-inline), env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px), var(--tg-content-safe-area-inset-left, 0px));
+  padding-right: max(var(--pad-inline), env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px), var(--tg-content-safe-area-inset-right, 0px));
   border: 1px solid #aba797;
   background: var(--paper);
   box-shadow: 0 15px 65px #28363331;
@@ -158,7 +163,7 @@ button:disabled { cursor: default; }
   .manifest { min-height: 44px; padding-block: 4px; }
   .machine-head { min-height: 43px; }
   .pause-panel, .receipt { inset-block-start: 43px; }
-  #shaft { height: clamp(228px, 47svh, 390px); }
+  #shaft { height: clamp(228px, calc(47svh - var(--extra-inset-height)), 390px); }
   .controls { margin-top: 10px; }
   .primary { min-height: 49px; }
 }
@@ -168,22 +173,22 @@ button:disabled { cursor: default; }
   .floors span { padding-inline: 4px; }
 }
 @media (max-height: 590px) {
-  .game { padding-block-start: max(9px, env(safe-area-inset-top), var(--tg-content-safe-area-inset-top, 0px)); padding-block-end: max(9px, env(safe-area-inset-bottom), var(--tg-content-safe-area-inset-bottom, 0px)); }
+  .game { --pad-block: 9px; }
   .masthead { margin-bottom: 8px; }
   .masthead h1 { font-size: 2.45rem; }
   .masthead p { margin-top: 5px; font-size: .90rem; }
   .manifest { min-height: 39px; }
   .machine-head { min-height: 38px; padding-block: 3px; }
   .pause-panel, .receipt { inset-block-start: 38px; }
-  #shaft { height: clamp(166px, calc(100svh - 294px), 295px); }
-  .game[data-phase='finished'] #shaft { height: clamp(166px, calc(100svh - 305px), 295px); }
+  #shaft { height: clamp(166px, calc(100svh - 294px - var(--extra-inset-height)), 295px); }
+  .game[data-phase='finished'] #shaft { height: clamp(166px, calc(100svh - 305px - var(--extra-inset-height)), 295px); }
   .primary { min-height: 44px; }
   .controls { margin-top: 9px; }
   .receipt { justify-content: flex-start; }
   .instruction:empty { display: none; }
 }
 @media (max-height: 470px) {
-  #shaft { height: clamp(115px, calc(100svh - 288px), 184px); }
-  .game[data-phase='finished'] #shaft { height: clamp(115px, calc(100svh - 308px), 184px); }
+  #shaft { height: clamp(115px, calc(100svh - 288px - var(--extra-inset-height)), 184px); }
+  .game[data-phase='finished'] #shaft { height: clamp(115px, calc(100svh - 308px - var(--extra-inset-height)), 184px); }
 }
 @media (prefers-reduced-motion: reduce) { .primary:not(:disabled):active { transform: none; } }
