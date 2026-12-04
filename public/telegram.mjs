@@ -7,8 +7,9 @@ export function getTelegram() {
   if (!app?.initData) return null;
   app.ready?.();
   app.expand?.();
-  app.setHeaderColor?.('#ede8d9');
-  app.setBackgroundColor?.('#e4dfd1');
+  const surface = getComputedStyle(document.documentElement).getPropertyValue('--page').trim() || '#f6f1e7';
+  app.setHeaderColor?.(surface);
+  app.setBackgroundColor?.(surface);
   return app;
 }
 

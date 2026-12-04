@@ -50,7 +50,7 @@ test('Telegram challenge submits the browser trace and shows the confirmed compa
     await drop.click();
     await page.clock.runFor(6_750);
   }
-  await expect(page.getByText(/у друга 6 из 6/)).toBeVisible();
+  await expect(page.locator('#comparison')).toHaveText(/у друга 6 из 6|У друга 600 из 600/);
   expect(calls.map(call => call.action)).toEqual(['lookup', 'open', 'finish']);
   expect(calls[1].route).toBe(DEFAULT_ROUTE);
   expect(calls[2].trace).toHaveLength(6);

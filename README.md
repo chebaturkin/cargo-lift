@@ -74,4 +74,4 @@ npx tgcloud migrate --safe
 - [Исследование жанра, правила и критерии приёмки](docs/superpowers/specs/2026-12-04-game-design.md)
 - [Порядок реализации и проверки](docs/superpowers/plans/2026-12-04-game.md)
 
-Графика шахты, коробок и звуки созданы для игры. Шрифт Roboto Condensed распространяется по SIL Open Font License 1.1. Копия лицензии входит в сборку. [Roboto Condensed](https://github.com/googlefonts/RobotoCondensed)
+Графика шахты, коробок и звуки созданы для игры. Шрифт IBM Plex Sans распространяется по SIL Open Font License 1.1. Копия лицензии входит в сборку. [IBM Plex](https://github.com/IBM/plex)

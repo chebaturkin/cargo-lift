@@ -25,6 +25,7 @@ const machineFoot = document.querySelector('#machine-foot');
 const nextLabel = document.querySelector('#next-label');
 const progressLabel = document.querySelector('#progress-label');
 const floor = document.querySelector('#floor');
+const floorDigits = [...document.querySelectorAll('.floor-digit')];
 const floorList = document.querySelector('#floors');
 const routeButton = document.querySelector('#route-menu');
 const aimCue = document.querySelector('#aim-cue');
@@ -52,9 +53,9 @@ const balanceInstructions = { left: 'Груз слева. Добавь спра�
 const unloadInstructions = { left: 'После выгрузки груз слева', right: 'После выгрузки груз справа' };
 const medalNames = { bronze: 'Бронзовая медаль', silver: 'Серебряная медаль', gold: 'Золотая медаль' };
 const retryTips = {
-  slip: 'Положи следующую коробку с другой стороны, чтобы уравновесить груз',
-  miss: 'Дождись, пока коробка окажется над центром настила',
-  crushed: 'Ставь тяжёлую коробку рядом с хрупкой'
+  slip: 'Уравновесь груз коробкой с другой стороны',
+  miss: 'Отпусти коробку ближе к центру настила',
+  crushed: 'Положи тяжёлую коробку рядом с хрупкой'
 };
 const params = new URLSearchParams(location.search);
 const telegram = getTelegram();
@@ -142,7 +143,9 @@ function invalidateShare() {
 function renderStatus() {
   if (lastFloor !== run.displayFloor) {
     lastFloor = run.displayFloor;
-    floor.textContent = String(lastFloor).padStart(2, '0');
+    const number = String(lastFloor).padStart(2, '0');
+    floor.textContent = number;
+    floorDigits.forEach((digit, index) => { digit.dataset.digit = number[index]; });
   }
   if (run.phase === lastPhase && run.nextBox === lastCount) return;
   lastPhase = run.phase;
@@ -200,10 +203,10 @@ function renderStatus() {
     const deliveryCount = run.parcels.filter(parcel => parcel.status === 'delivered').length;
     progressLabel.textContent = `Доставлено ${deliveryCount} из ${run.route.boxes.length}`;
     if (run.phase === 'travel') {
-      nextLabel.textContent = `Лифт едет на ${run.route.floors[run.stage]} этаж`;
+      nextLabel.textContent = `К этажу ${run.route.floors[run.stage]}`;
       instruction.textContent = message || 'Груз в пути';
     } else {
-      nextLabel.textContent = `Остановка на ${run.floor} этаже`;
+      nextLabel.textContent = `Остановка · этаж ${run.floor}`;
       if (run.outgoing.length === 0) instruction.textContent = 'Двери открываются';
       else instruction.textContent = unloadInstructions[loadSide(run)] ??
         (run.outgoing.length === 1 ? 'Посылка доставлена' : 'Посылки доставлены');

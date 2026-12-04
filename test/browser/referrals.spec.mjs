@@ -42,17 +42,27 @@ async function openMiniApp(context, store, player, start = null, { loseFinishRep
 }
 
 async function playRoute({ page, calls }, store) {
+  const game = page.getByRole('main');
   const drop = page.getByRole('button', { name: 'Сбросить посылку' });
-  for (let box = 1; box <= 6; box++) {
-    await drop.click();
-    await expect(page.getByRole('main')).toHaveAttribute('data-box', String(box));
-    if (box === 1) await expect.poll(() => calls.filter(({ query }) => query.action === 'open').length).toBe(1);
-    store.advance(6_750);
-    await page.clock.runFor(6_750);
+  const browserTime = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(browserTime + 2_000);
+  try {
+    await page.clock.runFor(100);
+    for (let box = 1; box <= 6; box++) {
+      await expect(drop).toBeEnabled();
+      await drop.dispatchEvent('click');
+      await page.clock.runFor(100);
+      await expect(game).toHaveAttribute('data-box', String(box));
+      if (box === 1) await expect.poll(() => calls.filter(({ query }) => query.action === 'open').length).toBe(1);
+      store.advance(6_750);
+      await page.clock.runFor(6_750);
+    }
+    await expect(page.getByRole('heading', { name: 'Рейс окончен' })).toBeVisible();
+    await expect.poll(() => calls.find(({ query }) => query.action === 'finish')?.result).toBeDefined();
+    return calls.find(({ query }) => query.action === 'finish').result;
+  } finally {
+    await page.clock.resume();
   }
-  await expect(page.getByRole('heading', { name: 'Рейс окончен' })).toBeVisible();
-  await expect.poll(() => calls.find(({ query }) => query.action === 'finish')?.result).toBeDefined();
-  return calls.find(({ query }) => query.action === 'finish').result;
 }
 
 function comparisonDetail(result, target) {
@@ -172,7 +182,7 @@ test('a shared host mounts the signed Mini App below /lift/ without a separate l
     await page.goto(`${origin}/lift/`);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     expect(paths).toEqual(expect.arrayContaining([
-      '/lift/style.css', '/lift/app.mjs', '/lift/game/simulation.js', '/lift/assets/roboto-condensed-latin-wght-normal.woff2'
+      '/lift/style.css', '/lift/app.mjs', '/lift/game/simulation.js', '/lift/assets/ibm-plex-sans-latin-wght-normal.woff2'
     ]));
     await page.getByRole('button', { name: 'Маршруты' }).click();
     await page.getByRole('button', { name: 'Таблица дня' }).click();
@@ -181,7 +191,7 @@ test('a shared host mounts the signed Mini App below /lift/ without a separate l
     expect.soft(await page.evaluate(key => localStorage.getItem(key), rootPendingKey)).toBe(rootPending);
     calls.length = 0;
 
-    await page.getByRole('button', { name: 'Играть рейс дня' }).click();
+    await page.getByRole('button', { name: 'Начать рейс дня' }).click();
     await playRoute({ page, calls }, { advance: milliseconds => { now += milliseconds; } });
     await page.getByRole('button', { name: 'Таблица этого рейса' }).click();
     await expect(page.locator('#ranking-list li')).toContainText('1. Ты');

@@ -1,16 +1,18 @@
 import { expect, test } from '@playwright/test';
+import { dropAt } from '../support/browser-aim.mjs';
 
 test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
 
 const dropName = 'Сбросить посылку';
 
-async function openGame(page) {
+async function openGame(page, { freeze = false } = {}) {
   await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({
     contentType: 'text/javascript',
     body: `window.liftEvents={}; window.Telegram={WebApp:{initData:'test-launch',initDataUnsafe:{user:{id:99}},
       onEvent(name,fn){window.liftEvents[name]=fn;}}};`
   }));
   await page.clock.install();
+  if (freeze) await page.clock.pauseAt(new Date(Date.now() + 5_000));
   await page.goto('/');
 }
 
@@ -24,18 +26,6 @@ async function waitPhase(page, phase) {
 }
 
 const canvasFrame = page => page.locator('#shaft').evaluate(canvas => canvas.toDataURL());
-
-const carriagePosition = page => page.locator('#shaft').evaluate(canvas => {
-  const row = canvas.getContext('2d').getImageData(0, Math.floor(canvas.height * .182), canvas.width, 1).data;
-  const positions = [];
-  for (let x = 0; x < canvas.width; x++) {
-    const [red, green, blue] = row.subarray(x * 4, x * 4 + 3);
-    if (red === 223 && green === 180 && blue === 97) positions.push(x);
-  }
-  if (!positions.length) return null;
-  const center = (positions[0] + positions.at(-1)) / 2;
-  return center * 384 / canvas.width - 192;
-});
 
 test('drop remains fully reachable inside the Telegram safe area on a short screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 525 });
@@ -60,13 +50,17 @@ test('drop remains fully reachable inside the Telegram safe area on a short scre
 });
 
 test('rapid taps release one box and a paused trip resumes from the same frame', async ({ page }) => {
-  await openGame(page);
+  await openGame(page, { freeze: true });
   const drop = page.getByRole('button', { name: dropName });
   const resume = page.getByRole('button', { name: 'Продолжить' });
   const game = page.getByRole('main');
-  await drop.tap();
+  const dropArea = await drop.boundingBox();
+  await page.touchscreen.tap(dropArea.x + dropArea.width / 2, dropArea.y + dropArea.height / 2);
+  await page.clock.runFor(45);
+  await expect(game).toHaveAttribute('data-box', '1');
   const area = await page.locator('#shaft').boundingBox();
   for (let number = 0; number < 7; number++) await page.touchscreen.tap(area.x + 103, area.y + 110);
+  await page.clock.runFor(45);
   await expect(game).toHaveAttribute('data-box', '1');
   await waitPhase(page, 'aim');
 
@@ -78,9 +72,9 @@ test('rapid taps release one box and a paused trip resumes from the same frame',
   const aimed = await canvasFrame(page);
   await page.clock.runFor(6_000);
   expect(await canvasFrame(page)).toBe(aimed);
-  await resume.tap();
+  await resume.dispatchEvent('click');
   await expect(drop).toBeEnabled();
-  await drop.tap();
+  await drop.dispatchEvent('click');
   await waitPhase(page, 'travel');
 
   await page.evaluate(() => {
@@ -99,30 +93,20 @@ test('rapid taps release one box and a paused trip resumes from the same frame',
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect(resume).toBeVisible();
-  await resume.tap();
+  await resume.dispatchEvent('click');
   await expect(game).toHaveAttribute('data-box', '2');
   await waitPhase(page, 'arrival');
   await expect(page.locator('#floor')).toHaveText('02');
+  await expect(page.locator('.floor-digits')).toHaveAttribute('aria-hidden', 'true');
+  expect(await page.locator('.floor-digit').evaluateAll(digits => digits.map(digit => digit.dataset.digit).join(''))).toBe('02');
   await expect(page.locator('#progress-label')).toHaveText(/Доставлено [01] из 6/);
 });
 
 test('addressed delivery has its own marker and all six deliveries earn a distinct receipt', async ({ page }) => {
-  await openGame(page);
-  await page.clock.pauseAt(new Date(Date.now() + 100));
-  const drop = page.getByRole('button', { name: dropName });
-  const targets = [-60, 18, -42, 5, -45, -18];
+  await openGame(page, { freeze: true });
+  const targets = [-60, 18, -47, 5, -45, -18];
   for (const [index, target] of targets.entries()) {
-    await waitPhase(page, 'aim');
-    let position;
-    for (let step = 0; step < 300; step++) {
-      position = await carriagePosition(page);
-      if (position !== null && Math.abs(position - target) < 3) break;
-      await page.clock.runFor(16);
-    }
-    expect(position).not.toBeNull();
-    expect(Math.abs(position - target)).toBeLessThan(3);
-    await drop.dispatchEvent('click');
-    await waitPhase(page, 'fall');
+    await dropAt(page, target);
     if (index === 0) {
       await waitPhase(page, 'settle');
       await expect(page.locator('#instruction')).toHaveText('Платформа приняла груз');

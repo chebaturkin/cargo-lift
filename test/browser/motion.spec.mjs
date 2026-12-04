@@ -30,7 +30,7 @@ test('the deck sinks deeper under a heavy contact and settles before aiming resu
     function deckTop() {
       scene.draw(run);
       for (let y = 298; y <= 337; y++) {
-        if (pixel(174, y).join(',') === '183,189,158') return y;
+        if (pixel(174, y).join(',') === '243,234,210') return y;
       }
       return null;
     }

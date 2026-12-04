@@ -23,7 +23,7 @@ test('web opens the starter directly and offers five campaign routes and an hone
   await menu.getByRole('button', { name: 'Таблица дня' }).click();
   await expect(menu.getByText('Таблица доступна при запуске из Telegram.')).toBeVisible();
   await expect(menu.locator('#ranking-list li')).toHaveCount(0);
-  await menu.getByRole('button', { name: 'Играть рейс дня' }).click();
+  await menu.getByRole('button', { name: 'Начать рейс дня' }).click();
   await expect(menu).toBeHidden();
   await expect(page.locator('#route-name')).toHaveText('Рейс дня');
   await expect(page.getByRole('button', { name: 'Сбросить посылку' })).toBeEnabled();
@@ -132,7 +132,7 @@ test('the signed Mini App reads the real daily board and publishes a replay-veri
     await expect(menu.getByText('Подтверждённых рейсов пока нет.')).toBeVisible();
     await expect(menu.locator('#daily-date')).toHaveAttribute('datetime', '2026-12-03');
     now += 90_000;
-    await menu.getByRole('button', { name: 'Играть рейс дня' }).dispatchEvent('click');
+    await menu.getByRole('button', { name: 'Начать рейс дня' }).dispatchEvent('click');
     await expect(menu).toBeHidden();
     const drop = page.getByRole('button', { name: 'Сбросить посылку' });
     const finished = page.waitForResponse(response => new URL(response.url()).pathname === '/api/action' &&

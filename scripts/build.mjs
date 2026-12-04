@@ -14,10 +14,10 @@ await mkdir(file('dist/game/'), { recursive: true });
 for (const name of ['routes.js', 'simulation.js']) {
   await cp(file(`tgcloud/lib/game/${name}`), file(`dist/game/${name}`));
 }
-const fontPackage = 'node_modules/@fontsource-variable/roboto-condensed/';
+const fontPackage = 'node_modules/@fontsource-variable/ibm-plex-sans/';
 for (const script of ['cyrillic', 'latin']) {
-  const font = `roboto-condensed-${script}-wght-normal.woff2`;
+  const font = `ibm-plex-sans-${script}-wght-normal.woff2`;
   await cp(file(`${fontPackage}files/${font}`), file(`dist/assets/${font}`));
 }
-await cp(file(`${fontPackage}LICENSE`), file('dist/assets/roboto-condensed-OFL.txt'));
+await cp(file(`${fontPackage}LICENSE`), file('dist/assets/ibm-plex-sans-OFL.txt'));
 await writeFile(file('dist/.nojekyll'), '');
