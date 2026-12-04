@@ -26,8 +26,8 @@ test('after unloading the live cue distinguishes adding to the heavy side from b
   await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({ contentType: 'text/javascript', body: '' }));
   await page.setViewportSize({ width: 320, height: 525 });
   await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 5_000));
   await page.goto('/');
-  await page.clock.pauseAt(new Date(Date.now() + 150));
   await expect(page.locator('#aim-cue')).toBeVisible({ timeout: 1_000 });
   for (const target of targets.slice(0, 2)) await dropAt(page, target);
   const risky = await dropAt(page, 66);

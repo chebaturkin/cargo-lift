@@ -10,8 +10,8 @@ const unloadStart = 11;
 const unloadEnd = 41;
 const closeStart = 47;
 const closeEnd = 64;
-const signal = '#d1f866';
-const aimColor = { balanced: signal, left: '#e8b477', right: '#e8b477', miss: '#ff9b88', fragile: '#ff9b88' };
+const signal = '#ffd091';
+const aimColor = { balanced: signal, left: '#e8b477', right: '#e8b477', miss: '#f5ad93', fragile: '#f5ad93' };
 
 const carton = {
   light: { face: '#ccaa70', side: '#a8804b', top: '#e5c38c', mark: '#55412c' },
@@ -28,12 +28,19 @@ function polygon(ctx, color, ...points) {
   ctx.fill();
 }
 
-function bolt(ctx, x, y) {
-  ctx.fillStyle = '#222d30';
+function roundedFill(ctx, color, x, y, w, h, radius) {
+  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.arc(x, y, 4, 0, Math.PI * 2);
+  ctx.roundRect(x, y, w, h, radius);
   ctx.fill();
-  ctx.fillStyle = '#778783';
+}
+
+function bolt(ctx, x, y) {
+  ctx.fillStyle = '#22344b';
+  ctx.beginPath();
+  ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8296ac';
   ctx.fillRect(x - 2, y - 1, 4, 1);
 }
 
@@ -47,17 +54,11 @@ function ease(value) {
 
 function doorLeaf(ctx, x, right) {
   const coating = ctx.createLinearGradient(x, 0, x + 113, 0);
-  coating.addColorStop(0, right ? '#202728' : '#283537');
-  coating.addColorStop(1, right ? '#283537' : '#202728');
-  ctx.fillStyle = coating;
-  ctx.fillRect(x, 123, 113, 236);
-  ctx.fillStyle = '#445651';
-  ctx.fillRect(x + 3, 125, 2, 232);
-  ctx.fillRect(x + 8, 125, 97, 2);
-  ctx.fillStyle = '#111a1b';
-  ctx.fillRect(x + (right ? 0 : 109), 123, 4, 236);
-  ctx.fillStyle = '#566761';
-  ctx.fillRect(x + (right ? 14 : 92), 206, 6, 25);
+  coating.addColorStop(0, right ? '#2b405b' : '#3c526d');
+  coating.addColorStop(1, right ? '#3d5571' : '#2c425d');
+  roundedFill(ctx, coating, x, 123, 113, 236, 10);
+  roundedFill(ctx, '#6d839957', x + 8, 127, 97, 2, 1);
+  roundedFill(ctx, '#7890a875', x + (right ? 14 : 92), 206, 6, 25, 3);
 }
 
 function floorDoors(ctx, run, reducedMotion) {
@@ -67,23 +68,24 @@ function floorDoors(ctx, run, reducedMotion) {
       : ease(progress(run.phaseTicks, 0, unloadStart)) * (1 - ease(progress(run.phaseTicks, closeStart, closeEnd)));
   }
   const gap = Math.round(opening * doorHalfWidth);
-  ctx.fillStyle = '#354341';
-  ctx.fillRect(68, 109, 248, 254);
-  ctx.fillStyle = '#141c1e';
-  ctx.fillRect(74, 115, 236, 248);
+  const casing = ctx.createLinearGradient(0, 109, 0, 363);
+  casing.addColorStop(0, '#64809a');
+  casing.addColorStop(1, '#344c68');
+  roundedFill(ctx, casing, 68, 109, 248, 254, 24);
+  roundedFill(ctx, '#172940', 74, 115, 236, 248, 18);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(78, 123, 228, 236);
+  ctx.roundRect(78, 123, 228, 236, 14);
   ctx.clip();
   if (gap) {
     const light = ctx.createLinearGradient(center, 123, center, deckY + 10);
     const delivering = run.outgoing.length > 0;
-    light.addColorStop(0, delivering ? '#e5f593' : '#71817a');
-    light.addColorStop(.63, delivering ? '#bcb573' : '#435553');
-    light.addColorStop(1, delivering ? '#77714b' : '#233330');
+    light.addColorStop(0, delivering ? '#ffdda3' : '#8499ac');
+    light.addColorStop(.63, delivering ? '#edab66' : '#5a7088');
+    light.addColorStop(1, delivering ? '#956343' : '#344c68');
     ctx.fillStyle = light;
     ctx.fillRect(center - gap - 1, 123, (gap + 1) * 2, 236);
-    ctx.fillStyle = delivering ? '#e4f6b2' : '#9aaca3';
+    ctx.fillStyle = delivering ? '#fff0bd' : '#b2c2d3';
     ctx.fillRect(center - gap - 1, 123, (gap + 1) * 2, 2);
   }
   doorLeaf(ctx, 78 - gap, false);
@@ -93,28 +95,27 @@ function floorDoors(ctx, run, reducedMotion) {
 
 function shaft(ctx, run, reducedMotion) {
   const backdrop = ctx.createLinearGradient(0, 0, width, height);
-  backdrop.addColorStop(0, '#101719');
-  backdrop.addColorStop(.56, '#242d2e');
-  backdrop.addColorStop(1, '#101719');
+  backdrop.addColorStop(0, '#384f6a');
+  backdrop.addColorStop(.50, '#233a55');
+  backdrop.addColorStop(1, '#182c45');
   ctx.fillStyle = backdrop;
   ctx.fillRect(0, 0, width, height);
 
-  const light = ctx.createLinearGradient(0, 28, 0, 286);
-  light.addColorStop(0, '#dce9c52b');
-  light.addColorStop(1, '#dce9c500');
-  polygon(ctx, light, [151, 34], [233, 34], [325, 280], [59, 280]);
-  ctx.fillStyle = '#7b8977';
-  ctx.fillRect(150, 31, 84, 2);
+  const light = ctx.createRadialGradient(center, 35, 3, center, 74, 201);
+  light.addColorStop(0, '#ffdda358');
+  light.addColorStop(1, '#ffdda300');
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, width, 276);
+  roundedFill(ctx, '#253953', 158, 23, 68, 12, 6);
+  roundedFill(ctx, '#ffdfac', 162, 26, 60, 5, 3);
 
   const offset = run.phase === 'travel' && !reducedMotion ? (run.tripProgress * 550) % 120 : 0;
-  ctx.fillStyle = '#495a59';
+  ctx.fillStyle = '#4d6885';
   ctx.fillRect(46, 0, 7, height);
   ctx.fillRect(331, 0, 7, height);
   for (let y = -29 + offset; y < height; y += 120) {
-    ctx.fillStyle = '#344544';
-    ctx.fillRect(54, y, 276, 3);
-    ctx.fillStyle = '#626f69';
-    ctx.fillRect(54, y + 3, 276, 1);
+    ctx.fillStyle = '#6e86a149';
+    ctx.fillRect(54, y + 3, 276, 1.5);
     bolt(ctx, 48, y + 4);
     bolt(ctx, 335, y + 4);
   }
@@ -122,16 +123,16 @@ function shaft(ctx, run, reducedMotion) {
   floorDoors(ctx, run, reducedMotion);
 
   for (const side of [0, width - 14]) {
-    ctx.fillStyle = '#1c2528';
+    ctx.fillStyle = '#243a5559';
     ctx.fillRect(side, 0, 14, height);
-    ctx.fillStyle = '#4b5d5c';
-    ctx.fillRect(side + 3, 0, 3, height);
+    ctx.fillStyle = '#5a75934f';
+    ctx.fillRect(side + 3, 0, 2, height);
     for (let y = 16; y < height; y += 96) bolt(ctx, side + 7, y);
   }
 
   for (let i = 0; i < 9; i++) {
     const y = 142 + i * 22;
-    ctx.fillStyle = i % 2 === 0 ? '#7a8a82' : '#4b5e5c';
+    ctx.fillStyle = i % 2 === 0 ? '#7d96ae' : '#526e89';
     ctx.fillRect(25, y, i % 2 === 0 ? 12 : 7, 1);
     ctx.fillRect(width - 36, y, i % 2 === 0 ? 12 : 7, 1);
   }
@@ -188,10 +189,9 @@ function landingGuide(ctx, run, preview, x, bottom) {
     const left = center + start * scale;
     const right = center + end * scale;
     const cap = Math.min(2.5, (right - left) / 2);
-    ctx.fillStyle = signal;
-    ctx.fillRect(left, 91, right - left, 2.5);
-    ctx.fillRect(left, 88, cap, 7);
-    ctx.fillRect(right - cap, 88, cap, 7);
+    roundedFill(ctx, signal, left, 91, right - left, 2.5, 1);
+    roundedFill(ctx, signal, left, 88, cap, 7, 1);
+    roundedFill(ctx, signal, right - cap, 88, cap, 7, 1);
   }
 
   const localX = x - center;
@@ -203,6 +203,7 @@ function landingGuide(ctx, run, preview, x, bottom) {
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
   ctx.setLineDash([4, 6]);
   ctx.beginPath();
   ctx.moveTo(x, bottom + 7);
@@ -226,20 +227,17 @@ function landingGuide(ctx, run, preview, x, bottom) {
 }
 
 function carriage(ctx, run, preview, mastery) {
-  ctx.fillStyle = '#232e30';
-  ctx.fillRect(22, 64, 340, 23);
-  ctx.fillStyle = '#9baba1';
-  ctx.fillRect(23, 65, 338, 3);
-  ctx.fillStyle = '#50615d';
-  ctx.fillRect(23, 81, 338, 3);
+  const rail = ctx.createLinearGradient(0, 64, 0, 87);
+  rail.addColorStop(0, '#526b87');
+  rail.addColorStop(.27, '#344a64');
+  rail.addColorStop(1, '#1c324c');
+  roundedFill(ctx, rail, 22, 64, 340, 23, 11);
+  roundedFill(ctx, '#a8bbcebb', 34, 67, 315, 2, 1);
+  roundedFill(ctx, '#68849b', 34, 81, 315, 2, 1);
   [28, 355].forEach(x => bolt(ctx, x, 75));
   const x = center + run.carriageX * scale;
-  ctx.fillStyle = '#354851';
-  ctx.fillRect(x - 23, 67, 46, 24);
-  ctx.fillStyle = mastery ? '#ae7039' : '#a7793a';
-  ctx.fillRect(x - 23, 67, 46, 4);
-  ctx.fillStyle = mastery ? '#eed9ac' : '#dfb461';
-  ctx.fillRect(x - 20, 72, 40, 16);
+  roundedFill(ctx, mastery ? '#ae7039' : '#a7793a', x - 23, 67, 46, 24, 7);
+  roundedFill(ctx, mastery ? '#eed9ac' : '#dfb461', x - 20, 72, 40, 16, 5);
   if (mastery) {
     ctx.fillStyle = '#a87838';
     ctx.fillRect(x - 20, 84, 40, 3);
@@ -253,14 +251,14 @@ function carriage(ctx, run, preview, mastery) {
   if (run.phase === 'aim') {
     const body = run.route.boxes[run.nextBox];
     const bottom = deckY - 153;
-    ctx.fillStyle = '#647b86';
+    ctx.fillStyle = '#92a7b9';
     ctx.fillRect(x - 2, 87, 4, bottom - body.height - 86);
     ctx.fillStyle = '#d5a649';
     ctx.fillRect(x - 9, bottom - body.height - 6, 18, 5);
     box(ctx, body, x, bottom);
     if (preview) landingGuide(ctx, run, preview, x, bottom);
   } else {
-    ctx.fillStyle = '#647b86';
+    ctx.fillStyle = '#92a7b9';
     ctx.fillRect(x - 1, 87, 2, 14);
     ctx.fillStyle = '#d5a649';
     ctx.fillRect(x - 9, 100, 8, 3);
@@ -333,20 +331,17 @@ function platform(ctx, run, impact, reducedMotion) {
   ctx.save();
   ctx.translate(center, base);
   ctx.rotate(angle);
-  ctx.fillStyle = '#344b53';
-  ctx.fillRect(-DECK_HALF_WIDTH, 0, DECK_HALF_WIDTH * 2, 20);
-  ctx.fillStyle = '#f3ead2';
-  ctx.fillRect(-DECK_HALF_WIDTH, 0, DECK_HALF_WIDTH * 2, 3);
-  ctx.fillStyle = '#758b8e';
-  ctx.fillRect(-DECK_HALF_WIDTH + 4, 4, (DECK_HALF_WIDTH - 4) * 2, 9);
+  roundedFill(ctx, '#344d68', -DECK_HALF_WIDTH, 0, DECK_HALF_WIDTH * 2, 20, 6);
+  roundedFill(ctx, '#f3ead2', -DECK_HALF_WIDTH, 0, DECK_HALF_WIDTH * 2, 3, 1);
+  roundedFill(ctx, '#859aaf', -DECK_HALF_WIDTH + 4, 4, (DECK_HALF_WIDTH - 4) * 2, 9, 3);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(-DECK_HALF_WIDTH + 4, 13, (DECK_HALF_WIDTH - 4) * 2, 7);
+  ctx.roundRect(-DECK_HALF_WIDTH + 4, 13, (DECK_HALF_WIDTH - 4) * 2, 7, 3);
   ctx.clip();
-  ctx.fillStyle = '#b6d864';
+  ctx.fillStyle = '#e0ad68';
   ctx.fillRect(-DECK_HALF_WIDTH, 13, DECK_HALF_WIDTH * 2, 7);
   for (let x = -DECK_HALF_WIDTH - 9; x < DECK_HALF_WIDTH; x += 16) {
-    polygon(ctx, '#273135', [x, 20], [x + 7, 20], [x + 13, 13], [x + 6, 13]);
+    polygon(ctx, '#384d66', [x, 20], [x + 7, 20], [x + 13, 13], [x + 6, 13]);
   }
   ctx.restore();
   for (const body of run.fallingOff) {
@@ -386,17 +381,15 @@ function unload(ctx, run, reducedMotion) {
 function gauge(ctx, run) {
   const x = center - 49;
   const y = 366;
-  ctx.fillStyle = '#344a53';
-  ctx.fillRect(x - 5, y - 5, 108, 26);
-  ctx.strokeStyle = '#a6bec6';
-  ctx.strokeRect(x - 4.5, y - 4.5, 107, 25);
+  roundedFill(ctx, '#66849e', x - 5, y - 5, 108, 26, 10);
+  roundedFill(ctx, '#2b455f', x - 4, y - 4, 106, 24, 9);
   for (let i = 0; i <= 12; i++) {
     ctx.fillStyle = i === 6 ? '#ebe5c7' : '#a9bdc2';
     ctx.fillRect(x + i * 8, y + (i % 3 === 0 ? 2 : 5), 1, i % 3 === 0 ? 9 : 5);
   }
   const offset = Math.min(47, Math.max(-47, run.angle / 5.7));
   const pointer = center + offset;
-  polygon(ctx, Math.abs(run.angle) > 102 ? '#f38c72' : '#f1cc82', [pointer - 3, y + 14], [pointer + 3, y + 14], [pointer, y + 6]);
+  polygon(ctx, Math.abs(run.angle) > 102 ? '#f5ad93' : '#f1cc82', [pointer - 3, y + 14], [pointer + 3, y + 14], [pointer, y + 6]);
 }
 
 function landingLine(ctx, run, reducedMotion) {
@@ -409,7 +402,7 @@ function landingLine(ctx, run, reducedMotion) {
   ctx.rotate((1 - seat) * -.23);
   ctx.fillStyle = '#516a73';
   ctx.fillRect(-43, -3, 86, 6);
-  ctx.fillStyle = run.outgoing.length ? signal : '#a9b9af';
+  ctx.fillStyle = run.outgoing.length ? signal : '#a9bacb';
   for (let x = -37; x < 36; x += 13) ctx.fillRect(x, -1, 9, 2);
   ctx.restore();
 }
