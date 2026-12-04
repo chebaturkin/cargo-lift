@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { BOT, createReferralStore } from '../support/referral-store.mjs';
 import { signedLaunch } from '../support/telegram-launch.mjs';
@@ -131,6 +132,80 @@ async function openHttpMiniApp(context, base, initData, { loseFinishReply = fals
   await page.goto(url.href);
   return { page, calls };
 }
+
+test('a shared host mounts the signed Mini App below /lift/ without a separate listener', async ({ page }) => {
+  const token = randomBytes(32).toString('hex');
+  let now = Date.UTC(2026, 11, 4, 12);
+  const lift = createLiftServer({ token, clock: () => now });
+  const paths = [];
+  const apiCookies = [];
+  const host = createServer((request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost');
+    paths.push(pathname);
+    if (pathname === '/') {
+      return response.writeHead(200, { 'Set-Cookie': 'host_session=fixture; Path=/; HttpOnly' }).end('Shared host');
+    }
+    if (!pathname.startsWith('/lift/')) return response.writeHead(404).end();
+    if (pathname === '/lift/api/action') apiCookies.push(request.headers.cookie);
+    request.url = request.url.slice('/lift'.length);
+    lift.emit('request', request, response);
+  });
+  host.listen(0, '127.0.0.1');
+  await once(host, 'listening');
+  const origin = `http://127.0.0.1:${host.address().port}`;
+
+  try {
+    expect(lift.address()).toBeNull();
+    await page.goto(origin);
+    const player = 501;
+    const rootPendingKey = `cargo-lift:pending:${player}:${'0'.repeat(24)}`;
+    const rootPending = JSON.stringify({ added: now, trace: [1, 2, 3, 4, 5, 6] });
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [rootPendingKey, rootPending]);
+    await stubHttpTelegram(page, signedLaunch(token, player, now));
+
+    const calls = [];
+    page.on('response', async response => {
+      if (response.url() !== `${origin}/lift/api/action`) return;
+      calls.push({ query: response.request().postDataJSON(), result: await response.json() });
+    });
+    await page.clock.install({ time: now });
+    await page.goto(`${origin}/lift/`);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(paths).toEqual(expect.arrayContaining([
+      '/lift/style.css', '/lift/app.mjs', '/lift/game/simulation.js', '/lift/assets/roboto-condensed-latin-wght-normal.woff2'
+    ]));
+    await page.getByRole('button', { name: 'Маршруты' }).click();
+    await page.getByRole('button', { name: 'Таблица дня' }).click();
+    await expect(page.getByText('Подтверждённых рейсов пока нет.')).toBeVisible();
+    expect.soft(apiCookies).toEqual([undefined]);
+    expect.soft(await page.evaluate(key => localStorage.getItem(key), rootPendingKey)).toBe(rootPending);
+    calls.length = 0;
+
+    await page.getByRole('button', { name: 'Играть рейс дня' }).click();
+    await playRoute({ page, calls }, { advance: milliseconds => { now += milliseconds; } });
+    await page.getByRole('button', { name: 'Таблица этого рейса' }).click();
+    await expect(page.locator('#ranking-list li')).toContainText('1. Ты');
+    await page.getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    await expect(page.getByRole('textbox', { name: 'Ссылка на рейс' })).toHaveValue(/^https:\/\/t\.me\/ParcelLiftBot\?startapp=lift_[a-f0-9]{24}$/);
+    await page.getByRole('button', { name: 'Проверить ответ друга' }).click();
+    await expect(page.locator('#share-status')).toHaveText('По этой ссылке пока нет завершённого рейса');
+    expect(paths).not.toContain('/api/action');
+    expect(apiCookies.every(cookie => cookie === undefined)).toBe(true);
+
+    const unsigned = await page.request.post(`${origin}/lift/api/action`, { data: { action: 'leaderboard' } });
+    expect(apiCookies.at(-1)).toBe('host_session=fixture');
+    expect(unsigned.status()).toBe(401);
+    expect(unsigned.headers()['cache-control']).toBe('no-store');
+    expect(unsigned.headers()['set-cookie']).toBeUndefined();
+    expect(lift.listening).toBe(false);
+  } finally {
+    await new Promise(resolve => host.close(resolve));
+    const closed = once(lift, 'close');
+    lift.close();
+    await closed;
+  }
+});
 
 test('signed Telegram previews play the same Node-hosted route across a server restart', async ({ context, browser }) => {
   const temporary = await mkdtemp(new URL('../../.http-browser-test-', import.meta.url));

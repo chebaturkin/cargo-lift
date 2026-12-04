@@ -21,8 +21,9 @@ function readStorage() {
   catch { return null; }
 }
 
-export function createPendingRuns(player) {
-  const legacyKey = `cargo-lift:pending:${player}`;
+export function createPendingRuns(player, path = '/') {
+  const mount = path === '/' ? '' : `:${path}`;
+  const legacyKey = `cargo-lift:pending:${player}${mount}`;
   const prefix = `${legacyKey}:`;
   const storage = Number.isSafeInteger(player) && player > 0 ? readStorage() : null;
   const memory = new Map();

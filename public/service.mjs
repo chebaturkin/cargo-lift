@@ -7,14 +7,15 @@ export function isPermanentFinishError(error) {
   return permanent.has(error?.code);
 }
 
-async function callHttp(app, action, data) {
+async function callHttp(endpoint, initData, action, data) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
-    const response = await fetch(new URL('./api/action', document.baseURI), {
+    const response = await fetch(endpoint, {
       method: 'POST',
+      credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ initData: app.initData, action, data }),
+      body: JSON.stringify({ initData, action, data }),
       signal: controller.signal
     });
     const value = await response.json().catch(() => null);
@@ -29,11 +30,13 @@ export function createService(app) {
   const transport = document.querySelector('meta[name="lift-transport"]')?.content;
   const http = transport === 'http';
   if (!app?.initData || transport === 'demo' || (!http && typeof app.Serverless?.call !== 'function')) return null;
-  const pending = createPendingRuns(app.initDataUnsafe?.user?.id);
+  const base = http ? new URL('./', document.baseURI) : null;
+  const endpoint = base && new URL('./api/action', base);
+  const pending = createPendingRuns(app.initDataUnsafe?.user?.id, base?.pathname);
   const inFlight = new Map();
 
   function call(action, input = {}) {
-    if (http) return callHttp(app, action, input);
+    if (endpoint) return callHttp(endpoint, app.initData, action, input);
     return new Promise((resolve, reject) => {
       const deadline = setTimeout(() => reject(new Error('Telegram request timed out')), REQUEST_TIMEOUT);
       app.Serverless.call('lift', { ...input, action }, (error, value) => {
