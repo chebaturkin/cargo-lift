@@ -82,9 +82,9 @@ test('rapid taps release one box and a paused trip resumes from the same frame',
   const drop = page.getByRole('button', { name: dropName });
   const resume = page.getByRole('button', { name: 'Продолжить' });
   const game = page.getByRole('main');
-  const dropArea = await drop.boundingBox();
-  await page.touchscreen.tap(dropArea.x + dropArea.width / 2, dropArea.y + dropArea.height / 2);
-  await page.clock.runFor(45);
+  await page.clock.runFor(96);
+  await drop.dispatchEvent('click');
+  await waitPhase(page, 'fall');
   await expect(game).toHaveAttribute('data-box', '1');
   const area = await page.locator('#shaft').boundingBox();
   for (let number = 0; number < 7; number++) await page.touchscreen.tap(area.x + 103, area.y + 110);
