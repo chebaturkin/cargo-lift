@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForCarriage } from '../support/browser-aim.mjs';
+import { dropAt } from '../support/browser-aim.mjs';
 
 const targets = [-60, 18, -47, 5, -45, -18];
 
@@ -18,11 +18,7 @@ test('the preview leaves the carriage rail clear on a 320 by 425 screen', async 
 });
 
 async function playFrom(page, positions) {
-  for (const target of positions) {
-    const drop = await waitForCarriage(page, target);
-    await drop.dispatchEvent('click');
-    await page.clock.runFor(45);
-  }
+  for (const target of positions) await dropAt(page, target);
   await page.clock.runFor(7_000);
 }
 
@@ -33,20 +29,12 @@ test('after unloading the live cue distinguishes adding to the heavy side from b
   await page.goto('/');
   await page.clock.pauseAt(new Date(Date.now() + 150));
   await expect(page.locator('#aim-cue')).toBeVisible({ timeout: 1_000 });
-  for (const target of targets.slice(0, 2)) {
-    const drop = await waitForCarriage(page, target);
-    await drop.dispatchEvent('click');
-    await page.clock.runFor(45);
-  }
-  const riskyDrop = await waitForCarriage(page, 66);
-  await expect(page.locator('#instruction')).toHaveText('Груз справа. Добавь слева');
-  await expect(page.locator('#aim-cue')).toHaveText('Крен вправо');
-  await riskyDrop.dispatchEvent('click');
-  await page.clock.runFor(45);
-  const fourth = await waitForCarriage(page, targets[3]);
-  await fourth.dispatchEvent('click');
-  for (let frame = 0; frame < 120 && !(await page.locator('#instruction').innerText()).includes('соскользнул'); frame++) {
-    await page.clock.runFor(45);
+  for (const target of targets.slice(0, 2)) await dropAt(page, target);
+  const risky = await dropAt(page, 66);
+  expect(risky).toEqual({ instruction: 'Груз справа. Добавь слева', cue: 'Крен вправо' });
+  await dropAt(page, targets[3]);
+  for (let part = 0; part < 12 && !(await page.locator('#instruction').innerText()).includes('соскользнул'); part++) {
+    await page.clock.runFor(420);
   }
   await expect(page.locator('#instruction')).toHaveText('Груз соскользнул вправо');
   await playFrom(page, targets.slice(4));
@@ -55,15 +43,8 @@ test('after unloading the live cue distinguishes adding to the heavy side from b
 
   await page.getByRole('button', { name: 'Ещё раз' }).dispatchEvent('click');
   await expect(page.locator('#route-name')).toHaveText('Утренний рейс');
-  for (const target of targets.slice(0, 2)) {
-    const drop = await waitForCarriage(page, target);
-    await drop.dispatchEvent('click');
-    await page.clock.runFor(45);
-  }
-  const balancedDrop = await waitForCarriage(page, targets[2]);
-  await expect(page.locator('#aim-cue')).toHaveText('Баланс');
-  await balancedDrop.dispatchEvent('click');
-  await page.clock.runFor(45);
+  for (const target of targets.slice(0, 2)) await dropAt(page, target);
+  expect((await dropAt(page, targets[2])).cue).toBe('Баланс');
   await playFrom(page, targets.slice(3));
   await expect(page.locator('#delivered')).toHaveText('6');
   await expect(page.locator('#personal-result')).toHaveText('Новый лучший рейс · было 3 из 6');
@@ -74,12 +55,8 @@ test('after unloading the live cue distinguishes adding to the heavy side from b
   await expect(page.locator('#route-name')).toHaveText('Тяжёлый рейс');
   await expect(page.locator('#next-label')).toHaveText('Хрупкая посылка · 2 этаж');
   await expect(page.getByRole('button', { name: 'Сбросить посылку' })).toBeEnabled();
-  const fragile = await waitForCarriage(page, 0);
-  await fragile.dispatchEvent('click');
-  await page.clock.runFor(45);
-  await waitForCarriage(page, 0);
-  await expect(page.locator('#aim-cue')).toHaveText('На хрупкую');
-  await expect(page.locator('#instruction')).toHaveText('Положи рядом с хрупкой');
+  await dropAt(page, 0);
+  expect(await dropAt(page, 0)).toEqual({ cue: 'На хрупкую', instruction: 'Положи рядом с хрупкой' });
 });
 
 async function replayEvents({ modules, routeId, trace }) {

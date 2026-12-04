@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ebe5d7">
-  <meta name="description" content="Лифт — аркада про доставку посылок. Сбрасывай коробки на платформу и держи баланс до нужного этажа.">
+  <meta name="description" content="Drop Duty — аркада про доставку посылок. Сбрасывай коробки на платформу и держи баланс до нужного этажа.">
   <meta name="lift-transport" content="serverless">
-  <title>Лифт — аркада про доставку посылок</title>
+  <title>Drop Duty — грузовая аркада</title>
   <link rel="stylesheet" href="./style.css">
   <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
   <script type="module" src="./app.mjs"></script>
@@ -15,7 +15,7 @@
   <main class="game" data-phase="aim" data-box="0">
     <header class="masthead">
       <div>
-        <h1>Лифт</h1>
+        <h1>Drop Duty</h1>
         <p>Аркада про доставку посылок</p>
       </div>
       <button class="sound" type="button" aria-label="Звук" aria-pressed="false" title="Звук">
@@ -24,8 +24,10 @@
     </header>
 
     <div class="manifest" role="group" aria-label="Рейс">
-      <strong id="route-name">Утренний рейс</strong>
-      <div class="floors" aria-label="Этажи маршрута">
+      <button id="route-menu" class="route-menu" type="button" aria-label="Маршруты" aria-describedby="route-name" aria-haspopup="dialog">
+        <span id="route-name">Утренний рейс</span>
+      </button>
+      <div class="floors" id="floors" aria-label="Этажи маршрута">
         <span data-floor="2">02</span><span data-floor="4">04</span><span data-floor="7">07</span>
       </div>
     </div>
@@ -48,7 +50,12 @@
           <p class="receipt-integrity" id="integrity"></p>
           <p class="comparison" id="comparison" hidden></p>
           <p class="personal-result" id="personal-result" hidden></p>
+          <p class="medal" id="medal" hidden></p>
           <p class="receipt-tip" id="receipt-tip" hidden></p>
+          <div class="receipt-tools">
+            <button type="button" id="watch-replay">Смотреть запись</button>
+            <button type="button" id="receipt-ranking" hidden>Таблица этого рейса</button>
+          </div>
           <ul class="parcels" id="parcels" aria-label="Посылки рейса"></ul>
         </section>
       </div>
@@ -59,12 +66,48 @@
       <p class="instruction" id="instruction" role="status">Сбрось коробку на платформу</p>
       <button id="drop" class="primary" type="button">Сбросить посылку</button>
       <button id="again" class="primary" type="button" hidden>Ещё раз</button>
+      <button id="stop-replay" class="primary" type="button" hidden>Закрыть запись</button>
       <div class="receipt-actions">
         <button id="share" class="share" type="button" hidden>Пригласить на этот рейс</button>
         <button id="next-route" class="share" type="button" hidden>Рейс потяжелее</button>
       </div>
     </div>
   </main>
+  <dialog id="route-dialog" class="route-dialog" aria-labelledby="route-title">
+    <header class="dialog-head">
+      <h2 id="route-title">Маршруты</h2>
+      <form method="dialog"><button class="panel-button" type="submit">Закрыть</button></form>
+    </header>
+    <section class="daily-panel" aria-labelledby="daily-title">
+      <div class="daily-head">
+        <h3 id="daily-title">Рейс дня</h3>
+        <time id="daily-date"></time>
+      </div>
+      <div class="panel-actions">
+        <button id="play-daily" class="panel-button" type="button">Играть рейс дня</button>
+        <button id="open-ranking" class="panel-button" type="button" aria-expanded="false" aria-controls="ranking">Таблица дня</button>
+      </div>
+      <section id="ranking" class="ranking" hidden aria-labelledby="ranking-title">
+        <h4 id="ranking-title">Подтверждённые результаты</h4>
+        <p id="ranking-status" role="status"></p>
+        <ol id="ranking-list"></ol>
+        <p id="ranking-own" hidden></p>
+      </section>
+    </section>
+    <h3 class="campaign-title">Кампания</h3>
+    <p class="panel-note">Доставь четыре посылки, чтобы открыть следующий рейс.</p>
+    <ol class="campaign" id="campaign" aria-label="Рейсы кампании"></ol>
+    <details class="medal-rules">
+      <summary>Как получить медаль</summary>
+      <ul>
+        <li>Бронза · 3 или 4 доставки</li>
+        <li>Серебро · 5 доставок или 6 с сохранностью ниже 540</li>
+        <li>Золото · 6 доставок и сохранность от 540</li>
+      </ul>
+    </details>
+    <p id="mastery" class="mastery"></p>
+    <button id="vibration" class="panel-button" type="button" aria-pressed="false">Вибрация</button>
+  </dialog>
   <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-title">
     <h2 id="share-title">Пригласить на рейс</h2>
     <label for="share-link">Ссылка на рейс</label>

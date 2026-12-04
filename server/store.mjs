@@ -24,6 +24,7 @@ export function openLiftStore(path) {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_lift_first ON runs (player, first_round);
       CREATE INDEX IF NOT EXISTS idx_lift_finished ON runs (player, completed);
       CREATE INDEX IF NOT EXISTS idx_lift_comparison ON runs (challenge, completed);
+      CREATE INDEX IF NOT EXISTS idx_lift_daily ON runs (route, ruleset, opened);
 
       CREATE TABLE IF NOT EXISTS challenges (
         code TEXT PRIMARY KEY NOT NULL,

@@ -157,8 +157,12 @@ test('signed Telegram previews play the same Node-hosted route across a server r
     server = createLiftServer(options);
     server.listen(port, '127.0.0.1');
     await once(server, 'listening');
+    await guest.page.getByRole('button', { name: 'Смотреть запись' }).dispatchEvent('click');
+    await expect(guest.page.getByRole('main')).toHaveAttribute('data-replay', 'true');
     await guest.page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(guest.page.locator('#comparison')).toContainText(`у друга ${first.result.delivered} из 6`);
+    await guest.page.getByRole('button', { name: 'Закрыть запись' }).dispatchEvent('click');
+    await expect(guest.page.locator('#comparison')).toBeVisible();
     const finishes = guest.calls.filter(({ query }) => query.action === 'finish');
     expect(finishes).toHaveLength(2);
     expect(finishes[1]).toEqual(finishes[0]);

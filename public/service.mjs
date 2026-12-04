@@ -1,5 +1,11 @@
+import { createPendingRuns } from './game/pending.mjs';
+
 const permanent = new Set(['INCOMPLETE_ROUND', 'UNKNOWN_ROUTE', 'UNKNOWN_ROUND']);
 const REQUEST_TIMEOUT = 8_500;
+
+export function isPermanentFinishError(error) {
+  return permanent.has(error?.code);
+}
 
 async function callHttp(app, action, data) {
   const controller = new AbortController();
@@ -23,18 +29,8 @@ export function createService(app) {
   const transport = document.querySelector('meta[name="lift-transport"]')?.content;
   const http = transport === 'http';
   if (!app?.initData || transport === 'demo' || (!http && typeof app.Serverless?.call !== 'function')) return null;
-  const player = app.initDataUnsafe?.user?.id;
-  const key = Number.isSafeInteger(player) ? `cargo-lift:pending:${player}` : null;
+  const pending = createPendingRuns(app.initDataUnsafe?.user?.id);
   const inFlight = new Map();
-  let pending = Object.create(null);
-  if (key) {
-    try { Object.assign(pending, JSON.parse(localStorage.getItem(key) || '{}')); } catch { /* Optional offline storage. */ }
-  }
-
-  const persist = () => {
-    if (!key) return;
-    try { localStorage.setItem(key, JSON.stringify(pending)); } catch { /* Keep the queue in this tab. */ }
-  };
 
   function call(action, input = {}) {
     if (http) return callHttp(app, action, input);
@@ -48,19 +44,13 @@ export function createService(app) {
     });
   }
 
-  function finish(runId, trace) {
+  function sendFinish(runId, trace) {
     if (inFlight.has(runId)) return inFlight.get(runId);
-    pending[runId] = trace;
-    persist();
     const request = call('finish', { runId, trace }).then(result => {
-      delete pending[runId];
-      persist();
+      pending.remove(runId);
       return result;
     }).catch(error => {
-      if (permanent.has(error.code)) {
-        delete pending[runId];
-        persist();
-      }
+      if (isPermanentFinishError(error)) pending.remove(runId);
       throw error;
     }).finally(() => inFlight.delete(runId));
     inFlight.set(runId, request);
@@ -69,9 +59,13 @@ export function createService(app) {
 
   return {
     lookup: code => call('lookup', code ? { code } : {}),
+    leaderboard: route => call('leaderboard', route ? { route } : {}),
     open: route => call('open', { route }),
-    finish,
+    finish(runId, trace) {
+      if (!inFlight.has(runId)) pending.add(runId, trace);
+      return sendFinish(runId, trace);
+    },
     share: runId => call('share', { runId }),
-    sync: () => Promise.allSettled(Object.entries(pending).map(([id, trace]) => finish(id, trace)))
+    sync: () => Promise.allSettled(pending.entries().map(([id, { trace }]) => sendFinish(id, trace)))
   };
 }

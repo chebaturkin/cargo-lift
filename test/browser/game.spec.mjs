@@ -8,7 +8,7 @@ test('one tap starts the route, all six parcels resolve and one tap rematches im
   await page.goto('/');
   const game = page.getByRole('main');
   const drop = page.getByRole('button', { name: 'Сбросить посылку' });
-  await expect(page.getByRole('heading', { name: 'Лифт' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Drop Duty' })).toBeVisible();
   await expect(game).toHaveAttribute('data-phase', 'aim');
 
   for (let box = 1; box <= 6; box++) {

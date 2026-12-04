@@ -20,7 +20,7 @@ const referralErrors = {
   UNKNOWN_ROUTE: [404, 'Маршрут недоступен'],
   INCOMPLETE_ROUND: [422, 'Рейс не завершён'],
   EARLY_ROUND: [409, 'Рейс ещё в пути'],
-  UNAUTHENTICATED: [401, 'Открой Лифт снова из Telegram'],
+  UNAUTHENTICATED: [401, 'Открой Drop Duty снова из Telegram'],
   INVITES_UNAVAILABLE: [503, 'Приглашения пока недоступны']
 };
 const refuse = (status, message, code) => Object.assign(new Error(message), { status, code });
@@ -114,7 +114,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     botUsername: process.env.TELEGRAM_BOT_NAME,
     databasePath: process.env.LIFT_DATABASE_PATH ?? './data/lift.sqlite'
   });
-  server.listen(port, host, () => console.log(`Лифт · http://${host}:${port}/`));
+  server.listen(port, host, () => console.log(`Drop Duty · http://${host}:${port}/`));
   process.once('SIGINT', () => server.close());
   process.once('SIGTERM', () => server.close());
 }

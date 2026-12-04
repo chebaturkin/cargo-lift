@@ -1,14 +1,17 @@
-import { CONTRAST_ROUTE, DEFAULT_ROUTE, getRoute } from './game/routes.js';
+import { CAMPAIGN, CONTRAST_ROUTE, DEFAULT_ROUTE, getRoute } from './game/routes.js';
 import { compareResults, createRun, loadSide, predictDrop, STEP_MS, step } from './game/simulation.js';
 import { createScene } from './game/scene.mjs';
 import { createFeedback } from './game/feedback.mjs';
-import { getTelegram, haptic } from './telegram.mjs';
-import { createService } from './service.mjs';
+import { createProgress, medalFor } from './game/progress.mjs';
+import { createRouteMenu } from './game/route-menu.mjs';
+import { createHaptics, getTelegram, requestImmersive } from './telegram.mjs';
+import { createService, isPermanentFinishError } from './service.mjs';
 
 const game = document.querySelector('.game');
 const shaft = document.querySelector('#shaft');
 const dropButton = document.querySelector('#drop');
 const againButton = document.querySelector('#again');
+const stopReplay = document.querySelector('#stop-replay');
 const shareButton = document.querySelector('#share');
 const nextRouteButton = document.querySelector('#next-route');
 const soundButton = document.querySelector('.sound');
@@ -22,7 +25,8 @@ const machineFoot = document.querySelector('#machine-foot');
 const nextLabel = document.querySelector('#next-label');
 const progressLabel = document.querySelector('#progress-label');
 const floor = document.querySelector('#floor');
-const floorMarkers = [...document.querySelectorAll('[data-floor]')];
+const floorList = document.querySelector('#floors');
+const routeButton = document.querySelector('#route-menu');
 const aimCue = document.querySelector('#aim-cue');
 const deliveryCue = document.querySelector('#delivery-cue');
 const parcels = document.querySelector('#parcels');
@@ -31,6 +35,9 @@ const integrity = document.querySelector('#integrity');
 const routeName = document.querySelector('#route-name');
 const comparison = document.querySelector('#comparison');
 const personalResult = document.querySelector('#personal-result');
+const medal = document.querySelector('#medal');
+const watchReplay = document.querySelector('#watch-replay');
+const receiptRanking = document.querySelector('#receipt-ranking');
 const shareDialog = document.querySelector('#share-dialog');
 const shareLink = document.querySelector('#share-link');
 const shareStatus = document.querySelector('#share-status');
@@ -43,6 +50,7 @@ const parcelStates = { delivered: 'Доставлена', slip: 'Сосколь�
 const aimLabels = { balanced: 'Баланс', left: 'Крен влево', right: 'Крен вправо', miss: 'Мимо настила', fragile: 'На хрупкую' };
 const balanceInstructions = { left: 'Груз слева. Добавь справа', right: 'Груз справа. Добавь слева', balanced: 'Сбрось в отмеченную зону' };
 const unloadInstructions = { left: 'После выгрузки груз слева', right: 'После выгрузки груз справа' };
+const medalNames = { bronze: 'Бронзовая медаль', silver: 'Серебряная медаль', gold: 'Золотая медаль' };
 const retryTips = {
   slip: 'Положи следующую коробку с другой стороны, чтобы уравновесить груз',
   miss: 'Дождись, пока коробка окажется над центром настила',
@@ -54,7 +62,10 @@ const service = createService(telegram);
 const telegramStart = telegram?.initDataUnsafe?.start_param;
 const scene = createScene(shaft);
 const feedback = createFeedback();
-const bestByRoute = new Map();
+let storage;
+try { storage = globalThis.localStorage; } catch { /* The game can keep progress in memory. */ }
+const progression = createProgress(storage);
+const haptics = createHaptics(telegram, storage);
 
 let route = getRoute(params.get('route')) ?? getRoute(DEFAULT_ROUTE);
 let run = createRun(route);
@@ -70,10 +81,41 @@ let message = '';
 let attempt;
 let verification;
 let shareTicket;
+let shareSession = 0;
 let challenge = null;
+let recording = null;
+let immersiveRequested = false;
+let floorMarkers = [];
+let mastery = false;
 
-routeName.textContent = route.name;
+const routeMenu = createRouteMenu({
+  progression, service, selected: () => route, select: selectRoute, onOpen: invalidateShare, haptics
+});
+renderRoute();
+updateMastery();
 soundButton.setAttribute('aria-pressed', String(feedback.isEnabled()));
+
+function renderRoute() {
+  routeName.textContent = route.name;
+  game.dataset.route = route.id;
+  floorMarkers = route.floors.map(position => {
+    const marker = document.createElement('span');
+    marker.dataset.floor = String(position);
+    marker.textContent = String(position).padStart(2, '0');
+    return marker;
+  });
+  floorList.replaceChildren(...floorMarkers);
+}
+
+function updateMastery() {
+  mastery = progression.mastered();
+  game.dataset.mastery = String(mastery);
+}
+
+function nextCampaignRoute() {
+  const index = CAMPAIGN.findIndex(candidate => candidate.id === route.id);
+  return index < 0 ? null : CAMPAIGN[index + 1] ?? null;
+}
 
 function demoTarget() {
   if (params.get('route') !== route.id) return null;
@@ -90,6 +132,13 @@ function nextAttempt() {
   shareTicket = null;
 }
 
+function invalidateShare() {
+  shareSession += 1;
+  shareButton.disabled = false;
+  checkReply.disabled = false;
+  if (shareDialog.open) shareDialog.close();
+}
+
 function renderStatus() {
   if (lastFloor !== run.displayFloor) {
     lastFloor = run.displayFloor;
@@ -102,10 +151,15 @@ function renderStatus() {
   game.dataset.box = String(run.nextBox);
   const ready = run.phase === 'aim' && !loading;
   const done = run.phase === 'finished';
-  dropButton.disabled = !ready || paused;
-  dropButton.hidden = done;
+  const next = nextCampaignRoute();
+  game.dataset.replay = String(Boolean(recording));
+  dropButton.disabled = !ready || paused || Boolean(recording);
+  dropButton.hidden = done || Boolean(recording);
+  stopReplay.hidden = !recording;
+  routeButton.disabled = loading || Boolean(recording);
   againButton.hidden = !done;
-  nextRouteButton.hidden = !done || route.id !== DEFAULT_ROUTE || run.result.delivered < 5 || Boolean(challenge || demoTarget());
+  nextRouteButton.hidden = !done || !next || !progression.unlocked(next.id) || Boolean(challenge || demoTarget());
+  if (!nextRouteButton.hidden) nextRouteButton.textContent = next.id === CONTRAST_ROUTE ? 'Рейс потяжелее' : 'Следующий рейс';
   receipt.hidden = !done;
   machineFoot.hidden = done;
   const arrived = run.phase === 'arrival' ? run.outgoing.length : 0;
@@ -129,7 +183,9 @@ function renderStatus() {
     const box = run.route.boxes[run.nextBox];
     nextLabel.textContent = `${boxNames[box.kind]} · ${box.floor} этаж`;
     progressLabel.textContent = `Посылка ${run.nextBox + 1} из ${run.route.boxes.length}`;
-    if (run.nextBox === 0) {
+    if (recording) {
+      instruction.textContent = 'Запись рейса · ×2';
+    } else if (run.nextBox === 0) {
       const target = challenge?.own ? null : challenge?.ownerResult ?? demoTarget();
       if (challenge?.own && challenge.friendResult) {
         instruction.textContent = `Твой результат ${challenge.ownerResult.delivered}/6, у друга ${challenge.friendResult.delivered}/6`;
@@ -161,14 +217,14 @@ function renderStatus() {
 }
 
 function draw(run) {
-  const preview = !loading && !paused ? predictDrop(run) : null;
+  const preview = !loading && !paused && !recording ? predictDrop(run) : null;
   const status = preview?.status ?? '';
   if (aimCue.dataset.aim !== status) {
     aimCue.dataset.aim = status;
     aimCue.hidden = !status;
     aimCue.textContent = aimLabels[status] ?? '';
   }
-  if (!paused) scene.draw(run, preview);
+  if (!paused) scene.draw(run, preview, { mastery });
 }
 
 function renderComparison(result, target, demo = false) {
@@ -190,11 +246,16 @@ async function confirmResult(completed, opening) {
   if (!id) return null;
   try {
     const outcome = await service.finish(id, completed.trace);
-    if (run === completed && outcome.comparison) renderComparison(outcome.result, outcome.comparison);
+    if (run === completed || recording === completed) {
+      if (outcome.comparison) renderComparison(outcome.result, outcome.comparison);
+      else renderComparison(completed.result, demoTarget(), true);
+    }
     return outcome;
-  } catch {
-    if (run === completed) {
-      comparison.textContent = 'Результат сохранён. Подтверждение ждёт связи';
+  } catch (error) {
+    if (run === completed || recording === completed) {
+      comparison.textContent = isPermanentFinishError(error)
+        ? 'Сервер отклонил рейс. Результат остался на устройстве'
+        : 'Результат сохранён. Подтверждение ждёт связи';
       comparison.hidden = false;
     }
     return null;
@@ -211,16 +272,24 @@ function renderReceipt() {
   receiptTip.textContent = lostParcel ? retryTips[lostParcel.status] : '';
   delivered.textContent = result.delivered;
   integrity.textContent = result.delivered ? `Сохранность ${result.integrity} из ${result.delivered * 100}` : 'На этот раз посылки не доехали';
-  const best = bestByRoute.get(route.id);
-  const improved = !best || compareResults(result, best) > 0;
-  personalResult.hidden = !best;
+  const { previous: best, improved } = progression.record(route.id, result);
+  personalResult.hidden = false;
   if (best) {
     const previous = best.delivered > 0 && best.delivered === result.delivered
       ? `${best.integrity} из ${best.delivered * 100} по сохранности`
       : `${best.delivered} из ${route.boxes.length}`;
     personalResult.textContent = improved ? `Новый лучший рейс · было ${previous}` : `Твой лучший результат · ${previous}`;
+  } else {
+    personalResult.textContent = improved
+      ? `Личный рекорд · ${result.delivered} из ${route.boxes.length}`
+      : `Результат попытки · ${result.delivered} из ${route.boxes.length}`;
   }
-  if (improved) bestByRoute.set(route.id, result);
+  const award = medalFor(result);
+  medal.hidden = !award;
+  medal.dataset.medal = award ?? '';
+  medal.textContent = medalNames[award] ?? '';
+  receiptRanking.hidden = !route.date;
+  updateMastery();
   parcels.replaceChildren(...result.parcels.map(parcel => {
     const row = document.createElement('li');
     row.dataset.status = parcel.status;
@@ -237,19 +306,35 @@ function renderReceipt() {
 }
 
 function triggerDrop() {
-  if (paused || loading || run.phase !== 'aim' || dropQueued) return;
+  if (paused || loading || recording || routeMenu.isOpen() || run.phase !== 'aim' || dropQueued) return;
   message = '';
+  if (telegram && !immersiveRequested) {
+    immersiveRequested = true;
+    requestImmersive(telegram);
+  }
   if (service && run.trace.length === 0) attempt = service.open(route.id).catch(() => null);
   feedback.unlock();
   dropQueued = true;
 }
 
+function selectRoute(selected) {
+  if (selected.id !== route.id || run.result) startAgain(selected);
+  else if (!dropButton.disabled) dropButton.focus({ preventScroll: true });
+}
+
 function startAgain(selected = route) {
+  if (!selected) return;
+  invalidateShare();
   feedback.unlock();
+  if (selected.id !== route.id) challenge = null;
   route = selected;
-  routeName.textContent = route.name;
+  renderRoute();
   run = createRun(route);
   dropQueued = false;
+  previousTime = null;
+  lastPhase = null;
+  paused = false;
+  pausePanel.hidden = true;
   elapsed = 0;
   message = '';
   comparison.hidden = true;
@@ -261,18 +346,52 @@ function startAgain(selected = route) {
   dropButton.focus({ preventScroll: true });
 }
 
+function startReplay() {
+  if (!run.result || recording) return;
+  invalidateShare();
+  feedback.unlock();
+  recording = run;
+  run = createRun(route);
+  timeReplayTransition();
+  shareButton.hidden = true;
+  renderStatus();
+  draw(run);
+  stopReplay.focus({ preventScroll: true });
+}
+
+function endReplay() {
+  if (!recording) return;
+  run = recording;
+  recording = null;
+  paused = false;
+  pausePanel.hidden = true;
+  timeReplayTransition();
+  shareButton.hidden = false;
+  renderStatus();
+  draw(run);
+  againButton.focus({ preventScroll: true });
+}
+
+function timeReplayTransition() {
+  previousTime = null;
+  lastPhase = null;
+  elapsed = 0;
+  dropQueued = false;
+  message = '';
+}
+
 function playFrame(now) {
   if (previousTime === null) previousTime = now;
-  elapsed += Math.min(120, now - previousTime);
+  elapsed += Math.min(120, now - previousTime) * (recording ? 2 : 1);
   previousTime = now;
-  if (paused || document.hidden) elapsed = 0;
+  if (paused || document.hidden || routeMenu.isOpen()) elapsed = 0;
   while (elapsed >= STEP_MS) {
     elapsed -= STEP_MS;
-    const events = step(run, dropQueued);
+    const events = step(run, recording ? recording.trace[run.nextBox] === run.tick : dropQueued);
     dropQueued = false;
     for (const event of events) {
       feedback.play(event);
-      haptic(telegram, event);
+      if (!recording) haptics.play(event);
       if (event.kind === 'contact') scene.contact(run, event);
       if (event.kind === 'departure') message = '';
       if (event.kind === 'damage') message = 'Сильный удар по коробке';
@@ -282,7 +401,10 @@ function playFrame(now) {
         message = event.reason === 'slip' ? `Груз соскользнул ${side}` : parcelStates[event.reason];
         lastPhase = null;
       }
-      if (event.kind === 'finish') renderReceipt();
+      if (event.kind === 'finish') {
+        if (recording) endReplay();
+        else renderReceipt();
+      }
     }
   }
   renderStatus();
@@ -303,7 +425,8 @@ function pause() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 telegram?.onEvent?.('deactivated', pause);
 window.addEventListener('online', () => {
-  if (service && run.result) verification = confirmResult(run, attempt);
+  const completed = recording ?? run;
+  if (service && completed.result) verification = confirmResult(completed, attempt);
   service?.sync();
 });
 resumeButton.addEventListener('click', () => {
@@ -321,7 +444,10 @@ soundButton.addEventListener('click', () => soundButton.setAttribute('aria-press
 dropButton.addEventListener('click', triggerDrop);
 shaft.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) triggerDrop(); });
 againButton.addEventListener('click', () => startAgain());
-nextRouteButton.addEventListener('click', () => startAgain(getRoute(CONTRAST_ROUTE)));
+nextRouteButton.addEventListener('click', () => startAgain(nextCampaignRoute()));
+watchReplay.addEventListener('click', startReplay);
+stopReplay.addEventListener('click', endReplay);
+receiptRanking.addEventListener('click', () => routeMenu.openBoard(route.id, verification));
 document.addEventListener('keydown', event => {
   if (event.code !== 'Space' || event.repeat || event.target !== document.body) return;
   event.preventDefault();
@@ -336,17 +462,19 @@ function demoLink() {
 }
 
 async function launchShare() {
-  if (!run.result) return;
+  if (!run.result || routeMenu.isOpen() || shareDialog.open) return;
   const completed = run;
+  const session = ++shareSession;
+  const isCurrent = () => run === completed && shareSession === session;
   let link = demoLink();
   let isDemo = true;
   shareButton.disabled = true;
   try {
     if (service) {
       const confirmed = await verification ?? await confirmResult(completed, attempt);
-      if (confirmed && run === completed) {
+      if (confirmed && isCurrent()) {
         const ticket = shareTicket ?? await service.share(confirmed.runId);
-        if (run !== completed) return;
+        if (!isCurrent()) return;
         shareTicket = ticket;
         link = ticket.url;
         isDemo = false;
@@ -355,9 +483,9 @@ async function launchShare() {
   } catch {
     // The local route still has a shareable web address.
   } finally {
-    shareButton.disabled = false;
+    if (isCurrent()) shareButton.disabled = false;
   }
-  if (run !== completed) return;
+  if (!isCurrent()) return;
   shareLink.value = link;
   shareStatus.textContent = isDemo && service ? 'Ссылка на тот же рейс в веб-демо' : 'У друга будут те же посылки. Сравните результаты';
   checkReply.hidden = isDemo;
@@ -368,12 +496,17 @@ async function launchShare() {
 }
 
 shareButton.addEventListener('click', launchShare);
+shareDialog.addEventListener('close', () => {
+  if (!shareDialog.open) invalidateShare();
+});
 shareLink.addEventListener('click', () => shareLink.select());
 copyLink.addEventListener('click', async () => {
+  const session = shareSession;
   try {
     await navigator.clipboard.writeText(shareLink.value);
-    shareStatus.textContent = 'Ссылка скопирована';
+    if (shareDialog.open && session === shareSession) shareStatus.textContent = 'Ссылка скопирована';
   } catch {
+    if (!shareDialog.open || session !== shareSession) return;
     shareLink.focus();
     shareLink.select();
     shareStatus.textContent = 'Выдели и скопируй ссылку из поля';
@@ -381,25 +514,30 @@ copyLink.addEventListener('click', async () => {
 });
 
 sendLink.addEventListener('click', async () => {
+  const session = shareSession;
   try {
     if (telegram?.openTelegramLink) {
       const url = new URL('https://t.me/share/url');
       url.searchParams.set('url', shareLink.value);
-      url.searchParams.set('text', 'Пройди тот же рейс в Лифте');
+      url.searchParams.set('text', 'Пройди тот же рейс в Drop Duty');
       telegram.openTelegramLink(url.href);
     } else {
-      await navigator.share({ title: 'Лифт', text: 'Пройди тот же рейс в Лифте', url: shareLink.value });
+      await navigator.share({ title: 'Drop Duty', text: 'Пройди тот же рейс в Drop Duty', url: shareLink.value });
     }
   } catch (error) {
-    if (error.name !== 'AbortError') shareStatus.textContent = 'Скопируй ссылку из поля';
+    if (error.name !== 'AbortError' && shareDialog.open && session === shareSession) shareStatus.textContent = 'Скопируй ссылку из поля';
   }
 });
 
 checkReply.addEventListener('click', async () => {
   if (!shareTicket) return;
+  const completed = run;
+  const session = shareSession;
+  const isCurrent = () => shareDialog.open && session === shareSession && run === completed;
   checkReply.disabled = true;
   try {
     const response = await service.lookup(shareTicket.code);
+    if (!isCurrent()) return;
     if (response.friendResult) {
       shareStatus.textContent = `Друг завершил рейс · ${response.friendResult.delivered} из 6`;
       renderComparison(response.ownerResult, response.friendResult);
@@ -407,9 +545,9 @@ checkReply.addEventListener('click', async () => {
       shareStatus.textContent = 'По этой ссылке пока нет завершённого рейса';
     }
   } catch {
-    shareStatus.textContent = 'Не удалось получить ответ. Можно повторить запрос';
+    if (isCurrent()) shareStatus.textContent = 'Не удалось получить ответ. Можно повторить запрос';
   } finally {
-    checkReply.disabled = false;
+    if (isCurrent()) checkReply.disabled = false;
   }
 });
 
@@ -424,7 +562,7 @@ async function boot() {
       route = matchingRoute;
       challenge = invite;
       run = createRun(route);
-      routeName.textContent = route.name;
+      renderRoute();
     } catch {
       message = 'Приглашение недоступно. Можно сыграть обычный рейс';
     } finally {

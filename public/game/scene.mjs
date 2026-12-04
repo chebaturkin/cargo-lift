@@ -5,6 +5,11 @@ const height = 432;
 const center = width / 2;
 const deckY = 312;
 const scale = 1 / UNITS_PER_PIXEL;
+const doorHalfWidth = 65;
+const unloadStart = 11;
+const unloadEnd = 41;
+const closeStart = 47;
+const closeEnd = 64;
 const aimColor = { balanced: '#dcf4c8', left: '#ffe0a2', right: '#ffe0a2', miss: '#ffac97', fragile: '#ffac97' };
 
 const carton = {
@@ -31,6 +36,57 @@ function bolt(ctx, x, y) {
   ctx.fillRect(x - 2, y - 1, 4, 1);
 }
 
+function progress(tick, from, to) {
+  return Math.min(1, Math.max(0, (tick - from) / (to - from)));
+}
+
+function ease(value) {
+  return value * value * (3 - 2 * value);
+}
+
+function doorLeaf(ctx, x, right) {
+  ctx.fillStyle = '#46574c';
+  ctx.fillRect(x, 123, 113, 236);
+  ctx.fillStyle = '#596b5c';
+  ctx.fillRect(x + 3, 125, 3, 232);
+  ctx.fillStyle = '#526354';
+  ctx.fillRect(x + 8, 125, 97, 3);
+  ctx.fillStyle = '#273b31';
+  ctx.fillRect(x + (right ? 0 : 109), 123, 4, 236);
+  ctx.fillRect(x + (right ? 14 : 92), 207, 7, 24);
+}
+
+function floorDoors(ctx, run, reducedMotion) {
+  let opening = 0;
+  if (run.phase === 'arrival') {
+    opening = reducedMotion ? (run.phaseTicks < closeEnd ? 1 : 0)
+      : ease(progress(run.phaseTicks, 0, unloadStart)) * (1 - ease(progress(run.phaseTicks, closeStart, closeEnd)));
+  }
+  const gap = Math.round(opening * doorHalfWidth);
+  ctx.fillStyle = '#314239';
+  ctx.fillRect(68, 109, 248, 254);
+  ctx.fillStyle = '#1e3129';
+  ctx.fillRect(74, 115, 236, 248);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(78, 123, 228, 236);
+  ctx.clip();
+  if (gap) {
+    const light = ctx.createLinearGradient(center, 123, center, deckY + 10);
+    const delivering = run.outgoing.length > 0;
+    light.addColorStop(0, delivering ? '#f2d594' : '#6e826d');
+    light.addColorStop(.63, delivering ? '#bdb879' : '#4a6353');
+    light.addColorStop(1, delivering ? '#6d825f' : '#344c40');
+    ctx.fillStyle = light;
+    ctx.fillRect(center - gap - 1, 123, (gap + 1) * 2, 236);
+    ctx.fillStyle = delivering ? '#efe3b5' : '#91a58a';
+    ctx.fillRect(center - gap - 1, 123, (gap + 1) * 2, 2);
+  }
+  doorLeaf(ctx, 78 - gap, false);
+  doorLeaf(ctx, 193 + gap, true);
+  ctx.restore();
+}
+
 function shaft(ctx, run, reducedMotion) {
   const backdrop = ctx.createRadialGradient(center, 213, 25, center, 200, 264);
   backdrop.addColorStop(0, '#596d5d');
@@ -51,40 +107,7 @@ function shaft(ctx, run, reducedMotion) {
     bolt(ctx, 335, y + 4);
   }
 
-  ctx.fillStyle = '#314239';
-  ctx.fillRect(68, 109, 248, 254);
-  ctx.fillStyle = '#1e3129';
-  ctx.fillRect(74, 115, 236, 248);
-  ctx.fillStyle = '#536254';
-  ctx.fillRect(81, 122, 102, 237);
-  ctx.fillRect(201, 122, 102, 237);
-  ctx.fillStyle = '#46574c';
-  ctx.fillRect(84, 125, 97, 234);
-  ctx.fillRect(203, 125, 97, 234);
-  ctx.fillStyle = '#5a695b';
-  ctx.fillRect(88, 125, 3, 234);
-  ctx.fillRect(294, 125, 3, 234);
-  ctx.fillStyle = '#273b31';
-  ctx.fillRect(178, 125, 5, 237);
-  ctx.fillRect(201, 125, 5, 237);
-  ctx.fillRect(166, 207, 7, 24);
-  ctx.fillRect(211, 207, 7, 24);
-  if (run.phase === 'arrival') {
-    const opening = Math.min(42, run.phaseTicks * 3);
-    ctx.fillStyle = '#172d23';
-    ctx.fillRect(center - opening, 123, opening * 2, deckY - 113);
-    if (run.outgoing.length) {
-      const light = ctx.createLinearGradient(center, 123, center, deckY + 10);
-      light.addColorStop(0, '#f2d594');
-      light.addColorStop(.63, '#bdb879');
-      light.addColorStop(1, '#6d825f');
-      ctx.fillStyle = light;
-      ctx.fillRect(center - opening, 123, opening * 2, deckY - 113);
-    }
-    ctx.fillStyle = run.outgoing.length ? '#efe3b5' : '#a4b67f';
-    ctx.fillRect(center - opening, 123, 2, deckY - 113);
-    ctx.fillRect(center + opening - 2, 123, 2, deckY - 113);
-  }
+  floorDoors(ctx, run, reducedMotion);
 
   for (const side of [0, width - 18]) {
     ctx.fillStyle = '#516258';
@@ -190,7 +213,7 @@ function landingGuide(ctx, run, preview, x, bottom) {
   ctx.restore();
 }
 
-function carriage(ctx, run, preview) {
+function carriage(ctx, run, preview, mastery) {
   ctx.fillStyle = '#192c26';
   ctx.fillRect(22, 64, 340, 23);
   ctx.fillStyle = '#879582';
@@ -201,10 +224,17 @@ function carriage(ctx, run, preview) {
   const x = center + run.carriageX * scale;
   ctx.fillStyle = '#141f1b';
   ctx.fillRect(x - 23, 67, 46, 24);
-  ctx.fillStyle = '#a7793a';
+  ctx.fillStyle = mastery ? '#ae7039' : '#a7793a';
   ctx.fillRect(x - 23, 67, 46, 4);
-  ctx.fillStyle = '#dfb461';
+  ctx.fillStyle = mastery ? '#eed9ac' : '#dfb461';
   ctx.fillRect(x - 20, 72, 40, 16);
+  if (mastery) {
+    ctx.fillStyle = '#a87838';
+    ctx.fillRect(x - 20, 84, 40, 3);
+    ctx.fillStyle = '#905b36';
+    ctx.fillRect(x - 18, 74, 4, 9);
+    ctx.fillRect(x + 14, 74, 4, 9);
+  }
   ctx.fillStyle = '#614b30';
   for (let i = -10; i <= 10; i += 5) ctx.fillRect(x + i, 76, 2, 7);
 
@@ -226,12 +256,12 @@ function carriage(ctx, run, preview) {
   }
 }
 
-function contactPulse(ctx, impact, tick, reducedMotion) {
-  if (!impact || tick - impact.tick >= 21) return;
-  const progress = (tick - impact.tick) / 21;
-  const radius = reducedMotion ? 21 : 18 + progress * (31 + impact.mass * 3);
+function contactPulse(ctx, impact, age, reducedMotion) {
+  if (!impact || age >= 15) return;
+  const fade = 1 - age / 15;
+  const radius = reducedMotion ? 20 : 13 + (1 - fade) * (18 + impact.mass * 3);
   ctx.save();
-  ctx.globalAlpha = (1 - progress) * .9;
+  ctx.globalAlpha = fade * .88;
   ctx.strokeStyle = '#ffe4a8';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -240,10 +270,41 @@ function contactPulse(ctx, impact, tick, reducedMotion) {
   ctx.restore();
 }
 
+function springOffset(impact, age, reducedMotion) {
+  if (!impact || reducedMotion || age >= 24) return 0;
+  const strength = Math.min(12, impact.mass * 1.65);
+  return strength * (1 - age / 24) ** 3 * Math.cos(age / 4.5);
+}
+
+function deckSprings(ctx, base, angle) {
+  const mount = 365;
+  for (const side of [-1, 1]) {
+    const x = center + side * 73;
+    const top = base + Math.sin(angle) * side * 73 + 14;
+    const coilHeight = Math.max(6, mount - top - 7);
+    ctx.fillStyle = '#27362c';
+    ctx.fillRect(x - 12, mount - 1, 24, 5);
+    ctx.fillRect(x - 5, top, 10, coilHeight + 9);
+    ctx.strokeStyle = '#9b9e83';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, top + 2);
+    for (let turn = 0; turn < 8; turn++) {
+      ctx.lineTo(x + (turn % 2 ? 8 : -8), top + 2 + coilHeight * (turn + .5) / 8);
+    }
+    ctx.lineTo(x, top + 2 + coilHeight);
+    ctx.stroke();
+  }
+}
+
 function platform(ctx, run, impact, reducedMotion) {
+  const age = impact ? run.tick - impact.tick : 0;
+  const angle = run.angle / 1000;
+  const base = deckY + run.compression * scale + springOffset(impact, age, reducedMotion);
+  deckSprings(ctx, base, angle);
   ctx.save();
-  ctx.translate(center, deckY + run.compression * scale);
-  ctx.rotate(run.angle / 1000);
+  ctx.translate(center, base);
+  ctx.rotate(angle);
   ctx.fillStyle = '#161f19';
   ctx.fillRect(-DECK_HALF_WIDTH, 0, DECK_HALF_WIDTH * 2, 20);
   ctx.fillStyle = '#b7bd9e';
@@ -267,9 +328,31 @@ function platform(ctx, run, impact, reducedMotion) {
     ctx.fillStyle = '#ff9276';
     ctx.fillRect(Math.min(edge, inside), 0, 20, 4);
   }
-  contactPulse(ctx, impact, run.tick, reducedMotion);
+  contactPulse(ctx, impact, age, reducedMotion);
   for (const body of run.deck) box(ctx, body, body.x * scale, -body.bottom * scale, run.parcels[body.index].integrity);
   ctx.restore();
+}
+
+function unload(ctx, run, reducedMotion) {
+  if (run.phase !== 'arrival' || !run.outgoing.length || run.phaseTicks >= unloadEnd) return;
+  const amount = ease(progress(run.phaseTicks, unloadStart, unloadEnd));
+  const angle = run.angle / 1000;
+  for (const body of run.outgoing) {
+    const x = body.x * scale;
+    const y = -body.bottom * scale;
+    const deckPointX = x * Math.cos(angle) - y * Math.sin(angle);
+    const deckPointY = deckY + run.compression * scale + x * Math.sin(angle) + y * Math.cos(angle);
+    const doorPointX = Math.min(35, Math.max(-35, x * .4));
+    const move = reducedMotion ? 1 : amount;
+    const size = reducedMotion ? .72 : 1 - amount * .46;
+    ctx.save();
+    ctx.globalAlpha = reducedMotion ? 1 : 1 - progress(run.phaseTicks, 31, unloadEnd);
+    ctx.translate(center + deckPointX * (1 - move) + doorPointX * move, deckPointY * (1 - move) + 253 * move);
+    ctx.rotate(angle * (1 - move));
+    ctx.scale(size, size);
+    box(ctx, body, 0, 0, run.parcels[body.index].integrity);
+    ctx.restore();
+  }
 }
 
 function gauge(ctx, run) {
@@ -290,29 +373,41 @@ function gauge(ctx, run) {
 
 export function createScene(canvas) {
   const ctx = canvas.getContext('2d');
+  const motionSetting = matchMedia('(prefers-reduced-motion: reduce)');
   let lastRun;
   let lastTick;
+  let lastPreview;
+  let lastMastery;
+  let lastReduced;
   let impact;
   const resize = () => {
-    const scale = Math.min(devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * scale));
+    const density = Math.min(devicePixelRatio || 1, 2);
+    const pixelWidth = Math.max(1, Math.round(canvas.clientWidth * density));
+    const pixelHeight = Math.max(1, Math.round(canvas.clientHeight * density));
+    if (canvas.width === pixelWidth && canvas.height === pixelHeight) return;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
     lastRun = null;
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  let lastPreview;
-  function draw(run, preview) {
-    if (run === lastRun && run.tick === lastTick && preview?.status === lastPreview) return;
+  function draw(run, preview, { mastery = false } = {}) {
+    const reducedMotion = motionSetting.matches;
+    if (run === lastRun && run.tick === lastTick && preview?.status === lastPreview &&
+        mastery === lastMastery && reducedMotion === lastReduced) return;
     lastRun = run;
     lastTick = run.tick;
     lastPreview = preview?.status;
+    lastMastery = mastery;
+    lastReduced = reducedMotion;
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     shaft(ctx, run, reducedMotion);
+    const unloadBehindDeck = reducedMotion || run.phaseTicks > 26;
+    if (unloadBehindDeck) unload(ctx, run, reducedMotion);
     platform(ctx, run, impact?.run === run ? impact : null, reducedMotion);
-    carriage(ctx, run, preview);
+    if (!unloadBehindDeck) unload(ctx, run, reducedMotion);
+    carriage(ctx, run, preview, mastery);
     if (run.dropping) box(ctx, run.dropping, center + run.dropping.x * scale, deckY - run.dropping.bottom * scale);
     for (const body of run.fallingOff) {
       ctx.save();
@@ -320,15 +415,8 @@ export function createScene(canvas) {
       const x = center + body.x * scale;
       const y = deckY - body.bottom * scale;
       ctx.translate(x, y);
-      ctx.rotate(Math.sign(body.x) * body.time * .039);
+      if (!reducedMotion) ctx.rotate(Math.sign(body.x) * body.time * .039);
       box(ctx, body, 0, 0, 0);
-      ctx.restore();
-    }
-    for (const body of run.outgoing) {
-      ctx.save();
-      const progress = Math.min(1, run.phaseTicks / 39);
-      ctx.globalAlpha = 1 - progress;
-      box(ctx, body, center + body.x * scale * (1 - progress), deckY - body.bottom * scale - progress * 62);
       ctx.restore();
     }
     gauge(ctx, run);
@@ -343,6 +431,7 @@ export function createScene(canvas) {
       y: -(body?.bottom ?? 0) * scale,
       mass: event.mass
     };
+    lastRun = null;
   }
 
   return { draw, contact };
