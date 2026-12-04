@@ -34,6 +34,7 @@
       <div class="shaft-frame">
         <canvas id="shaft" aria-label="Шахта лифта и движущаяся каретка"></canvas>
         <div class="display"><span>Этаж</span><output id="floor" aria-label="Текущий этаж">00</output></div>
+        <p class="aim-cue" id="aim-cue" aria-live="off" hidden></p>
         <p class="delivery-cue" id="delivery-cue" aria-hidden="true" hidden></p>
 
         <div id="paused" class="pause-panel" hidden>
@@ -46,6 +47,7 @@
           <p class="receipt-score"><strong id="delivered">0</strong><span> / 6</span></p>
           <p class="receipt-integrity" id="integrity"></p>
           <p class="comparison" id="comparison" hidden></p>
+          <p class="personal-result" id="personal-result" hidden></p>
           <p class="receipt-tip" id="receipt-tip" hidden></p>
           <ul class="parcels" id="parcels" aria-label="Посылки рейса"></ul>
         </section>
@@ -57,7 +59,10 @@
       <p class="instruction" id="instruction" role="status">Сбрось коробку на платформу</p>
       <button id="drop" class="primary" type="button">Сбросить посылку</button>
       <button id="again" class="primary" type="button" hidden>Ещё раз</button>
-      <button id="share" class="share" type="button" hidden>Пригласить на этот рейс</button>
+      <div class="receipt-actions">
+        <button id="share" class="share" type="button" hidden>Пригласить на этот рейс</button>
+        <button id="next-route" class="share" type="button" hidden>Рейс потяжелее</button>
+      </div>
     </div>
   </main>
   <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-title">

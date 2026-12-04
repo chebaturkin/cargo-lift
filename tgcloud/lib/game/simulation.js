@@ -9,6 +9,7 @@ const GRAVITY = 820;
 const LANDING_PAUSE = 33;
 const TRIP_TICKS = 258;
 const ARRIVAL_TICKS = 72;
+const BALANCED_MOMENT = 75_000;
 const between = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function carriageAt(index, ticks) {
@@ -58,6 +59,78 @@ function moment(run) {
   return run.deck.reduce((sum, body) => sum + body.x * body.mass, 0);
 }
 
+function momentSide(value) {
+  if (value < -BALANCED_MOMENT) return 'left';
+  return value > BALANCED_MOMENT ? 'right' : 'balanced';
+}
+
+export function loadSide(run) {
+  return momentSide(moment(run));
+}
+
+function landingSupport(run, body) {
+  let support = null;
+  for (const other of run.deck) {
+    if (other.support === null && overlap(body, other) >= body.width * 330 &&
+        (!support || other.height > support.height)) support = other;
+  }
+  return support;
+}
+
+function deckLimit(body) {
+  return HALF_DECK - body.width * 130;
+}
+
+function balanceZones(run, body, left, right) {
+  if (left > right) return [];
+  const supports = run.deck.filter(other => other.support === null);
+  if (!supports.some(other => other.kind === 'fragile')) return [[left, right]];
+
+  // The chosen support can change only when the drop crosses one of its overlap boundaries.
+  const edges = new Set([left, right + 1]);
+  for (const other of supports) {
+    const reach = (body.width + other.width) * 500 - body.width * 330;
+    for (const edge of [other.x - reach, other.x + reach + 1]) {
+      if (edge > left && edge <= right) edges.add(edge);
+    }
+  }
+  const sorted = [...edges].sort((a, b) => a - b);
+  const zones = [];
+  for (let index = 0; index < sorted.length - 1; index++) {
+    const start = sorted[index];
+    if (landingSupport(run, { ...body, x: start })?.kind === 'fragile') continue;
+    const end = sorted[index + 1] - 1;
+    const previous = zones.at(-1);
+    if (previous?.[1] === start - 1) previous[1] = end;
+    else zones.push([start, end]);
+  }
+  return zones;
+}
+
+export function predictDrop(run) {
+  if (run.phase !== 'aim') return null;
+  const { mass, width } = run.route.boxes[run.nextBox];
+  const body = { x: run.carriageX, width };
+  const support = landingSupport(run, body);
+  const limit = deckLimit(body);
+  const current = moment(run);
+  const left = Math.max(-limit, Math.ceil((-BALANCED_MOMENT - current) / mass));
+  const right = Math.min(limit, Math.floor((BALANCED_MOMENT - current) / mass));
+  const targetZones = balanceZones(run, body, left, right);
+
+  let status = momentSide(current + mass * body.x);
+  if (!support && Math.abs(body.x) > limit) status = 'miss';
+  else if (support?.kind === 'fragile') status = 'fragile';
+
+  return {
+    loadSide: momentSide(current),
+    status,
+    surface: support?.height ?? 0,
+    targetZones,
+    fragileBlocksBalance: left <= right && targetZones.length === 0
+  };
+}
+
 function setLost(run, body, reason, events) {
   const parcel = run.parcels[body.index];
   parcel.status = reason;
@@ -79,14 +152,13 @@ function damage(run, body, amount, events) {
 
 function land(run, events) {
   const body = run.dropping;
-  const supports = run.deck.filter(other => other.support === null && overlap(body, other) >= body.width * 330);
-  const support = supports.reduce((best, other) => !best || other.height > best.height ? other : best, null);
+  const support = landingSupport(run, body);
   const surface = (support?.height ?? 0) * UNITS_PER_PIXEL;
   if (body.bottom > surface) return;
 
   run.dropping = null;
   changePhase(run, 'settle');
-  if (!support && Math.abs(body.x) > HALF_DECK - body.width * 130) {
+  if (!support && Math.abs(body.x) > deckLimit(body)) {
     setLost(run, body, 'miss', events);
     return;
   }

@@ -5,7 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BOT, createReferralStore } from '../support/referral-store.mjs';
 import { signedLaunch } from '../support/telegram-launch.mjs';
-import { DEFAULT_ROUTE } from '../../tgcloud/lib/game/routes.js';
+import { CONTRAST_ROUTE, DEFAULT_ROUTE, getRoute } from '../../tgcloud/lib/game/routes.js';
+import { replay } from '../../tgcloud/lib/game/simulation.js';
 import { createLiftServer } from '../../server/index.mjs';
 
 async function openMiniApp(context, store, player, start = null, { loseFinishReply = false } = {}) {
@@ -94,7 +95,7 @@ test('the official Telegram SDK compares an invited route and retries a lost rep
   }
 });
 
-async function openHttpMiniApp(context, base, initData, { loseFinishReply = false } = {}) {
+async function openHttpMiniApp(context, base, initData, { loseFinishReply = false, routeId } = {}) {
   const page = await context.newPage();
   const calls = [];
   await page.route(`${base}/api/action`, async route => {
@@ -109,8 +110,10 @@ async function openHttpMiniApp(context, base, initData, { loseFinishReply = fals
     } else await route.fulfill({ response });
   });
   await page.clock.install();
-  const hash = new URLSearchParams({ tgWebAppData: initData, tgWebAppVersion: '8.0', tgWebAppPlatform: 'web' });
-  await page.goto(`${base}/#${hash}`);
+  const url = new URL(base);
+  if (routeId) url.searchParams.set('route', routeId);
+  url.hash = new URLSearchParams({ tgWebAppData: initData, tgWebAppVersion: '8.0', tgWebAppPlatform: 'web' }).toString();
+  await page.goto(url.href);
   return { page, calls };
 }
 
@@ -167,6 +170,53 @@ test('signed Telegram previews play the same Node-hosted route across a server r
     await friendContext.close();
     await stop();
     await rm(temporary, { recursive: true, force: true });
+  }
+});
+
+test('a Node-hosted invitation restores the contrast route and its rematch counts only once', async ({ context, browser }) => {
+  const token = randomBytes(32).toString('hex');
+  let now = Date.now();
+  const server = createLiftServer({ token, clock: () => now });
+  const friendContext = await browser.newContext();
+  const advance = milliseconds => { now += milliseconds; };
+  const selected = getRoute(CONTRAST_ROUTE);
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const owner = await openHttpMiniApp(context, base, signedLaunch(token, 301, now), { routeId: selected.id });
+    const first = await playRoute(owner, { advance });
+    await owner.page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    const link = owner.page.getByRole('textbox', { name: 'Ссылка на рейс' });
+    await expect(link).toBeVisible();
+    const code = new URL(await link.inputValue()).searchParams.get('startapp');
+
+    const guest = await openHttpMiniApp(friendContext, base, signedLaunch(token, 302, now, code));
+    await expect(guest.page.locator('#route-name')).toHaveText(selected.name);
+    await expect(guest.page.locator('#instruction')).toHaveText(`Друг доставил ${first.result.delivered} из 6. Попробуй этот рейс`);
+    expect(guest.calls[0].result).toMatchObject({ route: selected.id, ruleset: selected.ruleset });
+    const response = await playRoute(guest, { advance });
+    expect(response.activated).toBe(true);
+    expect(response.comparison).toEqual(first.result);
+
+    guest.calls.length = 0;
+    await guest.page.getByRole('button', { name: 'Ещё раз' }).click();
+    await expect(guest.page.locator('#route-name')).toHaveText(selected.name);
+    const retry = await playRoute(guest, { advance });
+    expect(retry.activated).toBe(false);
+    expect(retry.comparison).toEqual(first.result);
+    expect(guest.calls[0].query.route).toBe(selected.id);
+    expect(retry.result).toEqual(replay(selected, guest.calls.find(({ query }) => query.action === 'finish').query.trace));
+    await owner.page.getByRole('button', { name: 'Проверить ответ друга' }).click();
+    await expect(owner.page.locator('#share-status')).toContainText('Друг завершил рейс');
+    expect(owner.calls.at(-1).result.activations).toBe(1);
+  } finally {
+    await friendContext.close();
+    if (server.listening) {
+      const stopped = once(server, 'close');
+      server.close();
+      await stopped;
+    }
   }
 });
 

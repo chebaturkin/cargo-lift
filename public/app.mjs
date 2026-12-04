@@ -1,5 +1,5 @@
-import { DEFAULT_ROUTE, getRoute } from './game/routes.js';
-import { compareResults, createRun, STEP_MS, step } from './game/simulation.js';
+import { CONTRAST_ROUTE, DEFAULT_ROUTE, getRoute } from './game/routes.js';
+import { compareResults, createRun, loadSide, predictDrop, STEP_MS, step } from './game/simulation.js';
 import { createScene } from './game/scene.mjs';
 import { createFeedback } from './game/feedback.mjs';
 import { getTelegram, haptic } from './telegram.mjs';
@@ -10,6 +10,7 @@ const shaft = document.querySelector('#shaft');
 const dropButton = document.querySelector('#drop');
 const againButton = document.querySelector('#again');
 const shareButton = document.querySelector('#share');
+const nextRouteButton = document.querySelector('#next-route');
 const soundButton = document.querySelector('.sound');
 const pausePanel = document.querySelector('#paused');
 const resumeButton = document.querySelector('#resume');
@@ -22,12 +23,14 @@ const nextLabel = document.querySelector('#next-label');
 const progressLabel = document.querySelector('#progress-label');
 const floor = document.querySelector('#floor');
 const floorMarkers = [...document.querySelectorAll('[data-floor]')];
+const aimCue = document.querySelector('#aim-cue');
 const deliveryCue = document.querySelector('#delivery-cue');
 const parcels = document.querySelector('#parcels');
 const delivered = document.querySelector('#delivered');
 const integrity = document.querySelector('#integrity');
 const routeName = document.querySelector('#route-name');
 const comparison = document.querySelector('#comparison');
+const personalResult = document.querySelector('#personal-result');
 const shareDialog = document.querySelector('#share-dialog');
 const shareLink = document.querySelector('#share-link');
 const shareStatus = document.querySelector('#share-status');
@@ -37,6 +40,9 @@ const checkReply = document.querySelector('#check-reply');
 
 const boxNames = { light: 'Лёгкая коробка', heavy: 'Тяжёлая коробка', fragile: 'Хрупкая посылка' };
 const parcelStates = { delivered: 'Доставлена', slip: 'Соскользнула', miss: 'Мимо настила', crushed: 'Разбилась' };
+const aimLabels = { balanced: 'Баланс', left: 'Крен влево', right: 'Крен вправо', miss: 'Мимо настила', fragile: 'На хрупкую' };
+const balanceInstructions = { left: 'Груз слева. Добавь справа', right: 'Груз справа. Добавь слева', balanced: 'Сбрось в отмеченную зону' };
+const unloadInstructions = { left: 'После выгрузки груз слева', right: 'После выгрузки груз справа' };
 const retryTips = {
   slip: 'Положи следующую коробку с другой стороны, чтобы уравновесить груз',
   miss: 'Дождись, пока коробка окажется над центром настила',
@@ -48,6 +54,7 @@ const service = createService(telegram);
 const telegramStart = telegram?.initDataUnsafe?.start_param;
 const scene = createScene(shaft);
 const feedback = createFeedback();
+const bestByRoute = new Map();
 
 let route = getRoute(params.get('route')) ?? getRoute(DEFAULT_ROUTE);
 let run = createRun(route);
@@ -98,6 +105,7 @@ function renderStatus() {
   dropButton.disabled = !ready || paused;
   dropButton.hidden = done;
   againButton.hidden = !done;
+  nextRouteButton.hidden = !done || route.id !== DEFAULT_ROUTE || run.result.delivered < 5 || Boolean(challenge || demoTarget());
   receipt.hidden = !done;
   machineFoot.hidden = done;
   const arrived = run.phase === 'arrival' ? run.outgoing.length : 0;
@@ -126,21 +134,23 @@ function renderStatus() {
       if (challenge?.own && challenge.friendResult) {
         instruction.textContent = `Твой результат ${challenge.ownerResult.delivered}/6, у друга ${challenge.friendResult.delivered}/6`;
       } else {
-        instruction.textContent = target ? `Друг доставил ${target.delivered} из 6. Попробуй этот рейс` : (message || 'Сбрось коробку на платформу');
+        instruction.textContent = target ? `Друг доставил ${target.delivered} из 6. Попробуй этот рейс` : (message || 'Сбрось в отмеченную зону');
       }
     } else {
-      instruction.textContent = 'Поймай положение каретки';
+      const { fragileBlocksBalance, loadSide: side } = predictDrop(run);
+      instruction.textContent = fragileBlocksBalance ? 'Положи рядом с хрупкой' : balanceInstructions[side];
     }
   } else if (run.phase === 'travel' || run.phase === 'arrival') {
     const deliveryCount = run.parcels.filter(parcel => parcel.status === 'delivered').length;
     progressLabel.textContent = `Доставлено ${deliveryCount} из ${run.route.boxes.length}`;
     if (run.phase === 'travel') {
       nextLabel.textContent = `Лифт едет на ${run.route.floors[run.stage]} этаж`;
-      instruction.textContent = 'Груз в пути';
+      instruction.textContent = message || 'Груз в пути';
     } else {
       nextLabel.textContent = `Остановка на ${run.floor} этаже`;
       if (run.outgoing.length === 0) instruction.textContent = 'Двери открываются';
-      else instruction.textContent = run.outgoing.length === 1 ? 'Посылка доставлена' : 'Посылки доставлены';
+      else instruction.textContent = unloadInstructions[loadSide(run)] ??
+        (run.outgoing.length === 1 ? 'Посылка доставлена' : 'Посылки доставлены');
     }
   } else if (done) {
     receipt.scrollTop = 0;
@@ -148,6 +158,17 @@ function renderStatus() {
   } else {
     instruction.textContent = run.phase === 'fall' ? 'Коробка падает' : message || 'Платформа приняла груз';
   }
+}
+
+function draw(run) {
+  const preview = !loading && !paused ? predictDrop(run) : null;
+  const status = preview?.status ?? '';
+  if (aimCue.dataset.aim !== status) {
+    aimCue.dataset.aim = status;
+    aimCue.hidden = !status;
+    aimCue.textContent = aimLabels[status] ?? '';
+  }
+  if (!paused) scene.draw(run, preview);
 }
 
 function renderComparison(result, target, demo = false) {
@@ -190,6 +211,16 @@ function renderReceipt() {
   receiptTip.textContent = lostParcel ? retryTips[lostParcel.status] : '';
   delivered.textContent = result.delivered;
   integrity.textContent = result.delivered ? `Сохранность ${result.integrity} из ${result.delivered * 100}` : 'На этот раз посылки не доехали';
+  const best = bestByRoute.get(route.id);
+  const improved = !best || compareResults(result, best) > 0;
+  personalResult.hidden = !best;
+  if (best) {
+    const previous = best.delivered > 0 && best.delivered === result.delivered
+      ? `${best.integrity} из ${best.delivered * 100} по сохранности`
+      : `${best.delivered} из ${route.boxes.length}`;
+    personalResult.textContent = improved ? `Новый лучший рейс · было ${previous}` : `Твой лучший результат · ${previous}`;
+  }
+  if (improved) bestByRoute.set(route.id, result);
   parcels.replaceChildren(...result.parcels.map(parcel => {
     const row = document.createElement('li');
     row.dataset.status = parcel.status;
@@ -213,16 +244,20 @@ function triggerDrop() {
   dropQueued = true;
 }
 
-function startAgain() {
+function startAgain(selected = route) {
   feedback.unlock();
+  route = selected;
+  routeName.textContent = route.name;
   run = createRun(route);
   dropQueued = false;
+  elapsed = 0;
   message = '';
   comparison.hidden = true;
   shareButton.hidden = true;
   shareButton.disabled = false;
   nextAttempt();
   renderStatus();
+  draw(run);
   dropButton.focus({ preventScroll: true });
 }
 
@@ -239,12 +274,19 @@ function playFrame(now) {
       feedback.play(event);
       haptic(telegram, event);
       if (event.kind === 'contact') scene.contact(run, event);
-      if (event.kind === 'lost') message = parcelStates[event.reason];
+      if (event.kind === 'departure') message = '';
+      if (event.kind === 'damage') message = 'Сильный удар по коробке';
+      if (event.kind === 'lost') {
+        const body = run.fallingOff.find(parcel => parcel.index === event.box);
+        const side = body?.x < 0 ? 'влево' : 'вправо';
+        message = event.reason === 'slip' ? `Груз соскользнул ${side}` : parcelStates[event.reason];
+        lastPhase = null;
+      }
       if (event.kind === 'finish') renderReceipt();
     }
   }
   renderStatus();
-  scene.draw(run);
+  draw(run);
   requestAnimationFrame(playFrame);
 }
 
@@ -278,7 +320,8 @@ resumeButton.addEventListener('click', () => {
 soundButton.addEventListener('click', () => soundButton.setAttribute('aria-pressed', String(feedback.toggle())));
 dropButton.addEventListener('click', triggerDrop);
 shaft.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) triggerDrop(); });
-againButton.addEventListener('click', startAgain);
+againButton.addEventListener('click', () => startAgain());
+nextRouteButton.addEventListener('click', () => startAgain(getRoute(CONTRAST_ROUTE)));
 document.addEventListener('keydown', event => {
   if (event.code !== 'Space' || event.repeat || event.target !== document.body) return;
   event.preventDefault();
@@ -372,7 +415,7 @@ checkReply.addEventListener('click', async () => {
 
 async function boot() {
   renderStatus();
-  scene.draw(run);
+  draw(run);
   if (loading) {
     try {
       const invite = await service.lookup();

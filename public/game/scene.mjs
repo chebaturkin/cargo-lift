@@ -5,6 +5,7 @@ const height = 432;
 const center = width / 2;
 const deckY = 312;
 const scale = 1 / UNITS_PER_PIXEL;
+const aimColor = { balanced: '#dcf4c8', left: '#ffe0a2', right: '#ffe0a2', miss: '#ffac97', fragile: '#ffac97' };
 
 const carton = {
   light: { face: '#ccaa70', side: '#a8804b', top: '#e5c38c', mark: '#55412c' },
@@ -146,7 +147,50 @@ function box(ctx, body, x, bottom, integrity = 100) {
   }
 }
 
-function carriage(ctx, run) {
+function landingGuide(ctx, run, preview, x, bottom) {
+  const { status, surface, targetZones } = preview;
+  for (const [start, end] of targetZones) {
+    const left = center + start * scale;
+    const right = center + end * scale;
+    const cap = Math.min(2.5, (right - left) / 2);
+    ctx.fillStyle = '#b9db9d';
+    ctx.fillRect(left, 91, right - left, 2.5);
+    ctx.fillRect(left, 88, cap, 7);
+    ctx.fillRect(right - cap, 88, cap, 7);
+  }
+
+  const localX = x - center;
+  const angle = run.angle / 1000;
+  const y = -surface;
+  const contactX = center + localX * Math.cos(angle) - y * Math.sin(angle);
+  const contactY = deckY + run.compression * scale + localX * Math.sin(angle) + y * Math.cos(angle);
+  const color = aimColor[status];
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(x, bottom + 7);
+  ctx.lineTo(contactX, contactY - 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.translate(contactX, contactY);
+  ctx.beginPath();
+  if (status === 'miss' || status === 'fragile') {
+    ctx.moveTo(-6, -6);
+    ctx.lineTo(6, 6);
+    ctx.moveTo(6, -6);
+    ctx.lineTo(-6, 6);
+  } else {
+    ctx.moveTo(-10, -5);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(10, -5);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function carriage(ctx, run, preview) {
   ctx.fillStyle = '#192c26';
   ctx.fillRect(22, 64, 340, 23);
   ctx.fillStyle = '#879582';
@@ -172,14 +216,7 @@ function carriage(ctx, run) {
     ctx.fillStyle = '#d5a649';
     ctx.fillRect(x - 9, bottom - body.height - 6, 18, 5);
     box(ctx, body, x, bottom);
-    ctx.save();
-    ctx.strokeStyle = '#e9cd7e99';
-    ctx.setLineDash([3, 7]);
-    ctx.beginPath();
-    ctx.moveTo(x, bottom + 7);
-    ctx.lineTo(x, deckY - 9);
-    ctx.stroke();
-    ctx.restore();
+    if (preview) landingGuide(ctx, run, preview, x, bottom);
   } else {
     ctx.fillStyle = '#aab4a0';
     ctx.fillRect(x - 1, 87, 2, 14);
@@ -223,6 +260,13 @@ function platform(ctx, run, impact, reducedMotion) {
     polygon(ctx, '#3f4935', [x, 20], [x + 7, 20], [x + 13, 13], [x + 6, 13]);
   }
   ctx.restore();
+  for (const body of run.fallingOff) {
+    if (body.time > 20 || run.parcels[body.index].status !== 'slip') continue;
+    const edge = Math.sign(body.x) * DECK_HALF_WIDTH;
+    const inside = edge - Math.sign(edge) * 20;
+    ctx.fillStyle = '#ff9276';
+    ctx.fillRect(Math.min(edge, inside), 0, 20, 4);
+  }
   contactPulse(ctx, impact, run.tick, reducedMotion);
   for (const body of run.deck) box(ctx, body, body.x * scale, -body.bottom * scale, run.parcels[body.index].integrity);
   ctx.restore();
@@ -258,15 +302,17 @@ export function createScene(canvas) {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  function draw(run) {
-    if (run === lastRun && run.tick === lastTick) return;
+  let lastPreview;
+  function draw(run, preview) {
+    if (run === lastRun && run.tick === lastTick && preview?.status === lastPreview) return;
     lastRun = run;
     lastTick = run.tick;
+    lastPreview = preview?.status;
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     shaft(ctx, run, reducedMotion);
     platform(ctx, run, impact?.run === run ? impact : null, reducedMotion);
-    carriage(ctx, run);
+    carriage(ctx, run, preview);
     if (run.dropping) box(ctx, run.dropping, center + run.dropping.x * scale, deckY - run.dropping.bottom * scale);
     for (const body of run.fallingOff) {
       ctx.save();

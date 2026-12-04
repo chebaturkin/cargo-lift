@@ -1,4 +1,5 @@
 export const DEFAULT_ROUTE = 'morning-1';
+export const CONTRAST_ROUTE = 'rush-2';
 
 const morning = Object.freeze({
   id: DEFAULT_ROUTE,
@@ -16,6 +17,25 @@ const morning = Object.freeze({
   ].map(Object.freeze))
 });
 
+const [light, heavy, fragile] = morning.boxes;
+const rush = Object.freeze({
+  id: CONTRAST_ROUTE,
+  ruleset: 1,
+  number: '02',
+  name: 'Тяжёлый рейс',
+  floors: morning.floors,
+  boxes: Object.freeze([
+    { ...fragile, floor: 2 },
+    { ...heavy, floor: 7, grip: 94 },
+    { ...light, floor: 4, mass: 3, grip: 110 },
+    { ...fragile, floor: 4, grip: 100 },
+    { ...heavy, floor: 7, grip: 84 },
+    { ...fragile, floor: 7, grip: 102 }
+  ].map(Object.freeze))
+});
+
+const routes = new Map([[morning.id, morning], [rush.id, rush]]);
+
 export function getRoute(id) {
-  return id === DEFAULT_ROUTE ? morning : null;
+  return routes.get(id) ?? null;
 }
