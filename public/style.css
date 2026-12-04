@@ -34,6 +34,11 @@
   font-synthesis: none;
   color: var(--ink);
   background: #ebe5d7;
+  /* Telegram positions its controls below the system safe area in fullscreen. */
+  --safe-top: calc(max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
+  --safe-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
+  --safe-left: calc(max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px)) + var(--tg-content-safe-area-inset-left, 0px));
+  --safe-right: calc(max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px)) + var(--tg-content-safe-area-inset-right, 0px));
 }
 
 * { box-sizing: border-box; }
@@ -56,13 +61,13 @@ button:disabled { cursor: default; }
 .game {
   --pad-inline: clamp(14px, 4.5vw, 26px);
   --pad-block: var(--pad-inline);
-  --pad-top: max(var(--pad-block), env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
-  --pad-bottom: max(var(--pad-block), env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+  --pad-top: max(var(--pad-block), var(--safe-top));
+  --pad-bottom: max(var(--pad-block), var(--safe-bottom));
   --extra-inset-height: calc(var(--pad-top) + var(--pad-bottom) - var(--pad-block) - var(--pad-block));
   width: min(calc(100% - 24px), 508px);
   padding-block: var(--pad-top) var(--pad-bottom);
-  padding-left: max(var(--pad-inline), env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px), var(--tg-content-safe-area-inset-left, 0px));
-  padding-right: max(var(--pad-inline), env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px), var(--tg-content-safe-area-inset-right, 0px));
+  padding-left: max(var(--pad-inline), var(--safe-left));
+  padding-right: max(var(--pad-inline), var(--safe-right));
   border: 1px solid #fff9ee;
   border-radius: var(--radius-shell);
   background: var(--paper);
@@ -297,10 +302,10 @@ button:disabled { cursor: default; }
 .parcels strong { font-weight: 790; }
 
 .share-dialog, .route-dialog {
-  --dialog-top: max(10px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
-  --dialog-bottom: max(10px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
-  --dialog-left: max(10px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px), var(--tg-content-safe-area-inset-left, 0px));
-  --dialog-right: max(10px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px), var(--tg-content-safe-area-inset-right, 0px));
+  --dialog-top: max(10px, var(--safe-top));
+  --dialog-bottom: max(10px, var(--safe-bottom));
+  --dialog-left: max(10px, var(--safe-left));
+  --dialog-right: max(10px, var(--safe-right));
   --dialog-width: 390px;
   inset: var(--dialog-top) var(--dialog-right) var(--dialog-bottom) var(--dialog-left);
   width: min(var(--dialog-width), calc(100vw - var(--dialog-left) - var(--dialog-right)));

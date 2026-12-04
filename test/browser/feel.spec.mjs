@@ -49,11 +49,12 @@ test('drop remains fully reachable inside the Telegram safe area on a short scre
     style.setProperty('--tg-content-safe-area-inset-left', '18px');
     style.setProperty('--tg-content-safe-area-inset-right', '18px');
   });
+  await expect(page.getByRole('main')).toHaveCSS('padding-top', '68px');
   const drop = page.getByRole('button', { name: dropName });
   const rect = await drop.boundingBox();
   expect(rect.x).toBeGreaterThanOrEqual(18);
   expect(rect.x + rect.width).toBeLessThanOrEqual(320 - 18);
-  expect(rect.y + rect.height).toBeLessThanOrEqual(525 - 28);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(525 - 44);
   await drop.tap();
   await expect(page.getByRole('main')).toHaveAttribute('data-box', '1');
 });
@@ -153,7 +154,10 @@ test('changing reduced motion while moving stops the decorative rail scroll', as
   await page.clock.runFor(155);
   expect(await rail()).not.toBe(moving);
 
+  const motion = await page.evaluateHandle(() => matchMedia('(prefers-reduced-motion: reduce)'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => motion.evaluate(setting => setting.matches)).toBe(true);
+  await motion.dispose();
   await page.clock.runFor(70);
   const still = await rail();
   await page.clock.runFor(155);

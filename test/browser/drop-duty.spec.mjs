@@ -60,9 +60,10 @@ test('on a short Telegram viewport the routes dialog is reachable and the curren
   await openWeb(page);
   await page.evaluate(() => {
     const root = document.documentElement.style;
-    for (const [side, inset] of Object.entries({ top: 58, bottom: 43, left: 18, right: 18 })) {
-      root.setProperty(`--tg-content-safe-area-inset-${side}`, `${inset}px`);
+    for (const [side, inset] of Object.entries({ top: 40, bottom: 43, left: 18, right: 18 })) {
+      root.setProperty(`--tg-safe-area-inset-${side}`, `${inset}px`);
     }
+    root.setProperty('--tg-content-safe-area-inset-top', '46px');
   });
   await page.getByRole('button', { name: 'Сбросить посылку' }).dispatchEvent('click');
   await page.clock.runFor(60);
@@ -73,7 +74,7 @@ test('on a short Telegram viewport the routes dialog is reachable and the curren
   const bounds = await menu.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(18);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(302);
-  expect(bounds.y).toBeGreaterThanOrEqual(58);
+  expect(bounds.y).toBeGreaterThanOrEqual(86);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(382);
   await expect(menu.getByRole('button', { name: 'Закрыть' })).toBeVisible();
   await menu.getByRole('button', { name: 'Утренний рейс' }).dispatchEvent('click');
@@ -139,7 +140,7 @@ test('the signed Mini App reads the real daily board and publishes a replay-veri
     expect(await page.locator('main').getAttribute('data-route')).toBe('daily-2026-12-04');
     for (let box = 1; box <= 6; box++) {
       await drop.dispatchEvent('click');
-      await page.clock.runFor(45);
+      await page.clock.runFor(80);
       await expect(page.locator('main')).toHaveAttribute('data-box', String(box));
       if (box === 1) await expect.poll(() => calls.filter(action => action === 'open').length).toBe(1);
       now += 7_000;

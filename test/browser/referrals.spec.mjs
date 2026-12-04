@@ -54,6 +54,12 @@ async function playRoute({ page, calls }, store) {
   return calls.find(({ query }) => query.action === 'finish').result;
 }
 
+function comparisonDetail(result, target) {
+  return result.delivered === target.delivered && result.integrity !== target.integrity
+    ? `по сохранности. У друга ${target.integrity} из ${target.delivered * 100}`
+    : `у друга ${target.delivered} из 6`;
+}
+
 test('the official Telegram SDK compares an invited route and retries a lost reply once', async ({ context, browser }) => {
   const store = createReferralStore();
   const friendContext = await browser.newContext();
@@ -81,7 +87,7 @@ test('the official Telegram SDK compares an invited route and retries a lost rep
     expect((await store.call(1, 'lookup', { code })).activations).toBe(1);
     await expect(guest.page.locator('#comparison')).toHaveText('Результат сохранён. Подтверждение ждёт связи');
     await guest.page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await expect(guest.page.locator('#comparison')).toContainText(`у друга ${first.result.delivered} из 6`);
+    await expect(guest.page.locator('#comparison')).toContainText(comparisonDetail(response.result, first.result));
     const finishCalls = guest.calls.filter(({ query }) => query.action === 'finish');
     expect(finishCalls).toHaveLength(2);
     expect(finishCalls[1]).toEqual(finishCalls[0]);
@@ -95,8 +101,18 @@ test('the official Telegram SDK compares an invited route and retries a lost rep
   }
 });
 
+async function stubHttpTelegram(page, initData) {
+  const initDataUnsafe = Object.fromEntries(new URLSearchParams(initData));
+  initDataUnsafe.user = JSON.parse(initDataUnsafe.user);
+  await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({
+    contentType: 'text/javascript',
+    body: `window.Telegram = { WebApp: ${JSON.stringify({ initData, initDataUnsafe })} };`
+  }));
+}
+
 async function openHttpMiniApp(context, base, initData, { loseFinishReply = false, routeId } = {}) {
   const page = await context.newPage();
+  await stubHttpTelegram(page, initData);
   const calls = [];
   await page.route(`${base}/api/action`, async route => {
     expect(route.request().headers().authorization).toBeUndefined();
@@ -112,7 +128,6 @@ async function openHttpMiniApp(context, base, initData, { loseFinishReply = fals
   await page.clock.install();
   const url = new URL(base);
   if (routeId) url.searchParams.set('route', routeId);
-  url.hash = new URLSearchParams({ tgWebAppData: initData, tgWebAppVersion: '8.0', tgWebAppPlatform: 'web' }).toString();
   await page.goto(url.href);
   return { page, calls };
 }
@@ -160,7 +175,7 @@ test('signed Telegram previews play the same Node-hosted route across a server r
     await guest.page.getByRole('button', { name: 'Смотреть запись' }).dispatchEvent('click');
     await expect(guest.page.getByRole('main')).toHaveAttribute('data-replay', 'true');
     await guest.page.evaluate(() => window.dispatchEvent(new Event('online')));
-    await expect(guest.page.locator('#comparison')).toContainText(`у друга ${first.result.delivered} из 6`);
+    await expect(guest.page.locator('#comparison')).toContainText(comparisonDetail(response.result, first.result));
     await guest.page.getByRole('button', { name: 'Закрыть запись' }).dispatchEvent('click');
     await expect(guest.page.locator('#comparison')).toBeVisible();
     const finishes = guest.calls.filter(({ query }) => query.action === 'finish');
@@ -234,8 +249,8 @@ test('a Telegram preview on a server with no token can play without making API r
     const attempted = [];
     page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) attempted.push(request.url()); });
     const initData = signedLaunch(randomBytes(32).toString('hex'), 101, Date.now(), 'lift_000000000000000000000001');
-    const hash = new URLSearchParams({ tgWebAppData: initData, tgWebAppVersion: '8.0', tgWebAppPlatform: 'web' });
-    await page.goto(`${base}/#${hash}`);
+    await stubHttpTelegram(page, initData);
+    await page.goto(base);
     const drop = page.getByRole('button', { name: 'Сбросить посылку' });
     await drop.click();
     await expect(page.getByRole('main')).toHaveAttribute('data-box', '1');
