@@ -4,7 +4,7 @@ import { createScene } from './game/scene.mjs';
 import { createFeedback } from './game/feedback.mjs';
 import { createProgress, medalFor } from './game/progress.mjs';
 import { createRouteMenu } from './game/route-menu.mjs';
-import { showText, stopMotion, turnDisplay, watchDialog } from './game/motion.mjs';
+import { lightDisplay, showText, stopMotion, watchDialog } from './game/motion.mjs';
 import { createHaptics, getTelegram, requestImmersive } from './telegram.mjs';
 import { createService, isPermanentFinishError } from './service.mjs';
 
@@ -12,6 +12,7 @@ const game = document.querySelector('.game');
 const shaft = document.querySelector('#shaft');
 const dropButton = document.querySelector('#drop');
 const againButton = document.querySelector('#again');
+const watchLoss = document.querySelector('#watch-loss');
 const stopReplay = document.querySelector('#stop-replay');
 const shareButton = document.querySelector('#share');
 const challengeStrip = document.querySelector('#challenge-strip');
@@ -46,6 +47,7 @@ const watchReplay = document.querySelector('#watch-replay');
 const receiptRanking = document.querySelector('#receipt-ranking');
 const routesDialog = document.querySelector('#route-dialog');
 const shareDialog = document.querySelector('#share-dialog');
+const shareField = document.querySelector('#share-field');
 const shareLink = document.querySelector('#share-link');
 const shareStatus = document.querySelector('#share-status');
 const copyLink = document.querySelector('#copy-link');
@@ -59,6 +61,7 @@ const balanceInstructions = { left: 'Груз слева. Добавь спра�
 const unloadInstructions = { left: 'После выгрузки груз слева', right: 'После выгрузки груз справа' };
 const medalNames = { bronze: 'Бронзовая медаль', silver: 'Серебряная медаль', gold: 'Золотая медаль' };
 const missTip = 'Дождись коробки над настилом';
+const firstDropTip = 'Сбрось, когда коробка над меткой';
 const retryTips = {
   slip: 'Уравновесь груз коробкой с другой стороны',
   miss: 'Отпусти коробку ближе к центру настила',
@@ -92,7 +95,11 @@ let verification;
 let shareTicket;
 let shareSession = 0;
 let challenge = null;
+let signedInvite = null;
+let demoOpponent = readDemoTarget();
 let recording = null;
+let firstLoss = null;
+let replayUntil = null;
 let immersiveRequested = false;
 let floorMarkers = [];
 let mastery = false;
@@ -110,7 +117,8 @@ backButton?.onClick?.(() => {
 });
 
 const routeMenu = createRouteMenu({
-  progression, service, selected: () => route, select: selectRoute, onOpen: invalidateShare, haptics
+  progression, service, selected: () => route, select: selectRoute, onOpen: invalidateShare, haptics,
+  inviteMode, switchInvite
 });
 renderRoute();
 updateMastery();
@@ -126,7 +134,7 @@ function renderRoute() {
     return marker;
   });
   floorList.replaceChildren(...floorMarkers);
-  if (lastFloor !== null) turnDisplay(floorList);
+  if (lastFloor !== null) lightDisplay(floorList);
 }
 
 function syncBackButton() {
@@ -147,7 +155,7 @@ function nextCampaignRoute() {
   return index < 0 ? null : CAMPAIGN[index + 1] ?? null;
 }
 
-function demoTarget() {
+function readDemoTarget() {
   if (params.get('route') !== route.id) return null;
   const parsed = /^(\d)\.(\d{1,3})$/.exec(params.get('result') ?? '');
   if (!parsed) return null;
@@ -164,8 +172,8 @@ function nextAttempt() {
 
 function invalidateShare() {
   shareSession += 1;
-  shareButton.disabled = false;
   checkReply.disabled = false;
+  sendLink.disabled = false;
   if (shareDialog.open) shareDialog.close();
 }
 
@@ -181,7 +189,7 @@ function renderStatus() {
     const number = String(lastFloor).padStart(2, '0');
     floor.textContent = number;
     floorDigits.forEach((digit, index) => { digit.dataset.digit = number[index]; });
-    if (changedDuringRun) turnDisplay(floorDisplay);
+    if (changedDuringRun) lightDisplay(floorDisplay);
   }
   if (run.phase === lastPhase && run.nextBox === lastCount) return;
   lastPhase = run.phase;
@@ -192,13 +200,15 @@ function renderStatus() {
   const done = run.phase === 'finished';
   const next = nextCampaignRoute();
   game.dataset.replay = String(Boolean(recording));
+  game.dataset.mode = loading ? 'loading' : challenge ? 'challenge' : demoOpponent ? 'demo' : route.date ? 'daily' : 'campaign';
   syncBackButton();
   dropButton.disabled = !ready || paused || Boolean(recording);
   showPanel(dropButton, !done && !recording);
   showPanel(stopReplay, Boolean(recording));
-  routeButton.disabled = loading || Boolean(recording);
+  routeButton.disabled = Boolean(recording);
   showPanel(againButton, done);
-  showPanel(nextRouteButton, Boolean(done && next && progression.unlocked(next.id) && !challenge && !demoTarget()));
+  showPanel(watchLoss, done && firstLoss !== null);
+  showPanel(nextRouteButton, Boolean(done && next && progression.unlocked(next.id) && !challenge && !demoOpponent));
   if (!nextRouteButton.hidden) nextRouteButton.textContent = next.id === CONTRAST_ROUTE ? 'Рейс потяжелее' : 'Следующий рейс';
   showPanel(receipt, done);
   machineFoot.hidden = done;
@@ -222,7 +232,12 @@ function renderStatus() {
   if (paused) {
     showText(instruction, 'Рейс на паузе');
   } else if (loading) {
-    showText(instruction, 'Загружаем рейс по приглашению');
+    showText(instruction, 'Открываем вызов…');
+  } else if (replayUntil !== null) {
+    const box = run.route.boxes[firstLoss.box];
+    showText(nextLabel, `${boxNames[box.kind]} · ${box.floor} этаж`);
+    showText(progressLabel, `Посылка ${firstLoss.box + 1} из ${run.route.boxes.length}`);
+    showText(instruction, run.tick >= firstLoss.tick ? firstLoss.description : 'Разбор потери');
   } else if (ready) {
     const box = run.route.boxes[run.nextBox];
     showText(nextLabel, `${boxNames[box.kind]} · ${box.floor} этаж`);
@@ -230,11 +245,12 @@ function renderStatus() {
     if (recording) {
       showText(instruction, 'Запись рейса · ×2');
     } else if (run.nextBox === 0) {
-      const target = challenge?.own ? null : challenge?.ownerResult ?? demoTarget();
+      const target = challenge?.own ? null : challenge?.ownerResult ?? demoOpponent;
       if (challenge?.own && challenge.friendResult) {
         showText(instruction, `Твой результат ${challenge.ownerResult.delivered}/6, у друга ${challenge.friendResult.delivered}/6`);
       } else {
-        showText(instruction, target ? `Друг доставил ${target.delivered} из 6. Попробуй этот рейс` : (message || 'Сбрось в отмеченную зону'));
+        const prompt = target ? `Друг доставил ${target.delivered} из 6. Попробуй этот рейс` : firstDropTip;
+        showText(instruction, message || `${demoOpponent ? 'Демо · ' : ''}${prompt}`);
       }
     } else {
       const { fragileBlocksBalance, loadSide: side } = predictDrop(run);
@@ -267,7 +283,7 @@ function draw(run) {
   if (aimCue.dataset.aim !== status) {
     aimCue.dataset.aim = status;
     aimCue.hidden = !status;
-    showText(aimCue, aimLabels[status] ?? '');
+    aimCue.textContent = aimLabels[status] ?? '';
   }
   if (!paused) scene.draw(run, preview, { mastery });
 }
@@ -288,16 +304,23 @@ function renderComparison(result, target, demo = false) {
 
 async function confirmResult(completed, opening) {
   const id = (await opening)?.runId;
-  if (!id) return null;
+  const isCurrent = () => run === completed || recording === completed;
+  if (!id) {
+    if (isCurrent() && challenge && !challenge.own) {
+      showText(comparison, 'Рейс сохранён на устройстве. Сравнение недоступно.');
+      comparison.hidden = false;
+    }
+    return null;
+  }
   try {
     const outcome = await service.finish(id, completed.trace);
-    if (run === completed || recording === completed) {
+    if (isCurrent()) {
       if (outcome.comparison) renderComparison(outcome.result, outcome.comparison);
-      else renderComparison(completed.result, demoTarget(), true);
+      else renderComparison(completed.result, demoOpponent, true);
     }
     return outcome;
   } catch (error) {
-    if (run === completed || recording === completed) {
+    if (isCurrent()) {
       showText(comparison, isPermanentFinishError(error)
         ? 'Сервер отклонил рейс. Результат остался на устройстве'
         : 'Результат сохранён. Подтверждение ждёт связи');
@@ -309,13 +332,12 @@ async function confirmResult(completed, opening) {
 
 function renderReceipt() {
   const result = run.result;
-  game.dataset.hasReceipt = 'true';
   const complete = result.delivered === run.route.boxes.length;
-  const lostParcel = result.parcels.find(parcel => retryTips[parcel.status]);
+  const lossTip = firstLoss && retryTips[firstLoss.reason];
   receipt.dataset.outcome = complete ? 'complete' : 'partial';
   showText(receiptKicker, complete ? 'Все посылки доставлены' : 'Доставлено');
-  receiptTip.hidden = !lostParcel;
-  showText(receiptTip, lostParcel ? retryTips[lostParcel.status] : '');
+  receiptTip.hidden = !lossTip;
+  showText(receiptTip, lossTip || '');
   delivered.textContent = result.delivered;
   integrity.textContent = result.delivered ? `Сохранность ${result.integrity} из ${result.delivered * 100}` : 'На этот раз посылки не доехали';
   const { previous: best, improved } = progression.record(route.id, result);
@@ -346,7 +368,10 @@ function renderReceipt() {
     row.append(title, details);
     return row;
   }));
-  renderComparison(result, demoTarget(), true);
+  if (challenge && !challenge.own && service) {
+    showText(comparison, 'Сверяем результаты…');
+    comparison.hidden = false;
+  } else renderComparison(result, demoOpponent, true);
   challengeTarget.textContent = `Те же посылки. Твой счёт ${result.delivered}/${route.boxes.length}`;
   showPanel(challengeStrip, true);
   if (service) verification = confirmResult(run, attempt);
@@ -354,20 +379,46 @@ function renderReceipt() {
 
 function triggerDrop() {
   if (paused || loading || recording || routeMenu.isOpen() || run.phase !== 'aim' || dropQueued) return;
+  dropQueued = true;
   message = '';
   hintBeforeDrop = false;
   if (telegram && !immersiveRequested) {
     immersiveRequested = true;
     requestImmersive(telegram);
   }
-  if (service && run.trace.length === 0) attempt = service.open(route.id).catch(() => null);
+  if (service && run.trace.length === 0) {
+    const solo = Boolean(telegramStart && !challenge);
+    attempt = service.open(route.id, { solo }).catch(() => null);
+  }
   feedback.unlock();
-  dropQueued = true;
 }
 
 function selectRoute(selected) {
-  if (selected.id !== route.id || run.result) startAgain(selected);
+  const wasInvited = Boolean(challenge || demoOpponent || loading);
+  loading = false;
+  challenge = null;
+  demoOpponent = null;
+  if (wasInvited || selected.id !== route.id || run.result) startAgain(selected);
   else if (!dropButton.disabled) dropButton.focus({ preventScroll: true });
+}
+
+function inviteMode() {
+  if (loading) return { label: 'Открываем вызов', action: 'Сыграть обычный рейс' };
+  if (challenge || demoOpponent) {
+    return { label: demoOpponent ? 'Демо-вызов' : 'Вызов по ссылке', action: 'Сыграть обычный рейс' };
+  }
+  if (signedInvite) return { label: 'Вызов по ссылке', action: 'Вернуться к вызову' };
+  return null;
+}
+
+function switchInvite() {
+  if (loading || challenge || demoOpponent) {
+    const normalRoute = !route.date && progression.unlocked(route.id) ? route : getRoute(DEFAULT_ROUTE);
+    selectRoute(normalRoute);
+  } else if (signedInvite) {
+    challenge = signedInvite;
+    startAgain(getRoute(challenge.route));
+  }
 }
 
 function startAgain(selected = route) {
@@ -375,7 +426,6 @@ function startAgain(selected = route) {
   stopMotion();
   invalidateShare();
   feedback.unlock();
-  if (selected.id !== route.id) challenge = null;
   route = selected;
   renderRoute();
   run = createRun(route);
@@ -387,17 +437,17 @@ function startAgain(selected = route) {
   elapsed = 0;
   message = '';
   hintBeforeDrop = false;
+  firstLoss = null;
   comparison.hidden = true;
   landingStreak = 0;
   showPanel(challengeStrip, false);
-  shareButton.disabled = false;
   nextAttempt();
   renderStatus();
   draw(run);
   dropButton.focus({ preventScroll: true });
 }
 
-function startReplay() {
+function startReplay(loss = null) {
   if (!run.result || recording) return;
   stopMotion();
   invalidateShare();
@@ -405,6 +455,12 @@ function startReplay() {
   recording = run;
   run = createRun(route);
   timeReplayTransition();
+  if (loss) {
+    const lead = Math.round(650 / STEP_MS);
+    const tail = Math.round(950 / STEP_MS);
+    while (run.tick < loss.tick - lead) step(run, recording.trace[run.nextBox] === run.tick);
+    replayUntil = loss.tick + tail;
+  }
   showPanel(challengeStrip, false);
   renderStatus();
   draw(run);
@@ -416,6 +472,7 @@ function endReplay() {
   stopMotion();
   run = recording;
   recording = null;
+  replayUntil = null;
   paused = false;
   showPanel(pausePanel, false);
   timeReplayTransition();
@@ -445,9 +502,10 @@ function registerContact(event, events) {
 
 function playFrame(now) {
   if (previousTime === null) previousTime = now;
-  elapsed += Math.min(120, now - previousTime) * (recording ? 2 : 1);
+  const speed = recording && replayUntil === null ? 2 : 1;
+  elapsed += Math.min(120, now - previousTime) * speed;
   previousTime = now;
-  if (paused || document.hidden || routeMenu.isOpen()) elapsed = 0;
+  if (paused || loading || document.hidden || routeMenu.isOpen()) elapsed = 0;
   while (elapsed >= STEP_MS) {
     elapsed -= STEP_MS;
     const events = step(run, recording ? recording.trace[run.nextBox] === run.tick : dropQueued);
@@ -462,7 +520,9 @@ function playFrame(now) {
         if (event.reason === 'miss' && !recording) landingStreak = 0;
         const body = run.fallingOff.find(parcel => parcel.index === event.box);
         const side = body?.x < 0 ? 'влево' : 'вправо';
-        message = event.reason === 'slip' ? `Груз соскользнул ${side}` : parcelStates[event.reason];
+        const description = event.reason === 'slip' ? `Груз соскользнул ${side}` : parcelStates[event.reason];
+        if (!recording && !firstLoss) firstLoss = { tick: run.tick, box: event.box, reason: event.reason, description };
+        message = description;
         if (event.reason === 'miss' && !showedMissTip && !recording) {
           showedMissTip = true;
           hintBeforeDrop = true;
@@ -475,6 +535,7 @@ function playFrame(now) {
         else renderReceipt();
       }
     }
+    if (replayUntil !== null && run.tick >= replayUntil) endReplay();
   }
   renderStatus();
   draw(run);
@@ -511,11 +572,19 @@ resumeButton.addEventListener('click', () => {
 });
 
 soundButton.addEventListener('click', () => soundButton.setAttribute('aria-pressed', String(feedback.toggle())));
-dropButton.addEventListener('click', triggerDrop);
-shaft.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) triggerDrop(); });
+function dropOnContact(event) {
+  if (event.isPrimary && event.button === 0) triggerDrop();
+}
+dropButton.addEventListener('pointerdown', dropOnContact);
+dropButton.addEventListener('click', event => { if (event.detail === 0) triggerDrop(); });
+dropButton.addEventListener('keydown', event => {
+  if (event.repeat && (event.code === 'Space' || event.code === 'Enter')) event.preventDefault();
+});
+shaft.addEventListener('pointerdown', dropOnContact);
 againButton.addEventListener('click', () => startAgain());
 nextRouteButton.addEventListener('click', () => startAgain(nextCampaignRoute()));
-watchReplay.addEventListener('click', startReplay);
+watchReplay.addEventListener('click', () => startReplay());
+watchLoss.addEventListener('click', () => { if (firstLoss) startReplay(firstLoss); });
 stopReplay.addEventListener('click', endReplay);
 receiptRanking.addEventListener('click', () => routeMenu.openBoard(route.id, verification));
 document.addEventListener('keydown', event => {
@@ -539,10 +608,16 @@ async function launchShare() {
   if (!run.result || routeMenu.isOpen() || shareDialog.open) return;
   const completed = run;
   const session = ++shareSession;
-  const isCurrent = () => run === completed && shareSession === session;
+  const isCurrent = () => shareDialog.open && run === completed && shareSession === session;
   let link = demoLink();
   let isDemo = true;
-  shareButton.disabled = true;
+  shareLink.value = '';
+  shareField.hidden = true;
+  copyLink.disabled = true;
+  checkReply.hidden = true;
+  sendLink.hidden = true;
+  showText(shareStatus, 'Готовим ссылку…');
+  shareDialog.showModal();
   try {
     if (service) {
       const confirmed = await verification ?? await confirmResult(completed, attempt);
@@ -556,17 +631,18 @@ async function launchShare() {
     }
   } catch {
     // The local route still has a shareable web address.
-  } finally {
-    if (isCurrent()) shareButton.disabled = false;
   }
   if (!isCurrent()) return;
   shareLink.value = link;
-  showText(shareStatus, isDemo && service ? 'Ссылка на тот же рейс в веб-демо' : 'У друга будут те же посылки. Сравните результаты');
+  shareField.hidden = false;
+  copyLink.disabled = false;
+  showText(shareStatus, isDemo ? 'Ссылка на тот же рейс в веб-демо' : 'У друга будут те же посылки. Сравните результаты');
   checkReply.hidden = isDemo;
   sendLink.hidden = typeof telegram?.openTelegramLink !== 'function' && typeof navigator.share !== 'function';
-  shareDialog.showModal();
-  shareLink.focus();
-  shareLink.select();
+  if (!service) {
+    shareLink.focus();
+    shareLink.select();
+  }
 }
 
 shareButton.addEventListener('click', launchShare);
@@ -594,17 +670,21 @@ sendLink.addEventListener('click', async () => {
   const condition = result.delivered ? ` · сохранность ${result.integrity}/${result.delivered * 100}` : '';
   const challengeText = `Тот же рейс в Drop Duty. У меня ${count}${condition}. Сравним?`;
   const session = shareSession;
+  sendLink.disabled = true;
   try {
     if (telegram?.openTelegramLink) {
       const url = new URL('https://t.me/share/url');
       url.searchParams.set('url', shareLink.value);
       url.searchParams.set('text', challengeText);
       telegram.openTelegramLink(url.href);
+      await new Promise(resolve => setTimeout(resolve, 350));
     } else {
       await navigator.share({ title: 'Drop Duty', text: challengeText, url: shareLink.value });
     }
   } catch (error) {
     if (error.name !== 'AbortError' && shareDialog.open && session === shareSession) showText(shareStatus, 'Скопируй ссылку из поля');
+  } finally {
+    if (session === shareSession) sendLink.disabled = false;
   }
 });
 
@@ -619,7 +699,7 @@ checkReply.addEventListener('click', async () => {
     if (!isCurrent()) return;
     if (response.friendResult) {
       showText(shareStatus, `Друг завершил рейс · ${response.friendResult.delivered} из 6`);
-      renderComparison(response.ownerResult, response.friendResult);
+      if (!challenge || challenge.own) renderComparison(response.ownerResult, response.friendResult);
     } else {
       showText(shareStatus, 'По этой ссылке пока нет завершённого рейса');
     }
@@ -633,26 +713,34 @@ checkReply.addEventListener('click', async () => {
 async function boot() {
   renderStatus();
   draw(run);
+  requestAnimationFrame(playFrame);
+  service?.sync();
   if (loading) {
     try {
       const invite = await service.lookup();
       const matchingRoute = getRoute(invite.route);
       if (matchingRoute?.ruleset !== invite.ruleset) throw new Error('Unavailable route');
+      signedInvite = invite;
+      if (!loading) return;
       route = matchingRoute;
       challenge = invite;
+      demoOpponent = null;
       run = createRun(route);
       renderRoute();
     } catch {
+      if (!loading) return;
+      demoOpponent = null;
       message = 'Приглашение недоступно. Можно сыграть обычный рейс';
     } finally {
-      loading = false;
-      lastPhase = null;
+      if (loading) {
+        loading = false;
+        lastPhase = null;
+        renderStatus();
+        draw(run);
+      }
+      routeMenu.refreshInvite();
     }
   }
-  nextAttempt();
-  service?.sync();
-  renderStatus();
-  requestAnimationFrame(playFrame);
 }
 
 boot();

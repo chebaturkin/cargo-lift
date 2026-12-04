@@ -60,7 +60,7 @@ export function createReferrals(db, { clock = Date.now, botUsername }) {
     if (!route) fail('UNKNOWN_ROUTE');
     const start = dailyStart(route.id);
     if (start !== null && start > caller.now) fail('UNKNOWN_ROUTE');
-    const invite = await getInvite(caller.start);
+    const invite = input.challenge === false ? null : await getInvite(caller.start);
     const challenge = invite?.route === route.id && invite.ruleset === route.ruleset && invite.owner !== caller.player ? invite.code : null;
     const result = await run(`INSERT INTO runs (id, player, route, ruleset, opened, challenge)
       VALUES (lower(hex(randomblob(12))), :player, :route, :ruleset, :opened, :challenge) RETURNING id`, {

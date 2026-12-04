@@ -55,6 +55,75 @@ test('the first missed placement teaches when to wait for the next drop', async 
   await expect(page.locator('#instruction')).toHaveText('Дождись коробки над настилом');
 });
 
+for (const viewport of [{ width: 320, height: 525 }, { width: 390, height: 780 }]) {
+  test(`the ${viewport.width}px drop key acts on contact and retains keyboard input`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openGame(page, { freeze: true });
+    const game = page.getByRole('main');
+    const drop = page.getByRole('button', { name: dropName });
+    await page.clock.runFor(96);
+    const rect = await drop.boundingBox();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await page.clock.runFor(34);
+    await expect(game).toHaveAttribute('data-box', '1', { timeout: 500 });
+    await waitPhase(page, 'aim');
+    await page.mouse.up();
+    await page.clock.runFor(34);
+    await expect(game).toHaveAttribute('data-box', '1');
+    await drop.press('Space');
+    await page.clock.runFor(34);
+    await expect(game).toHaveAttribute('data-box', '2');
+  });
+}
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test(`the first loss can be reviewed and retried with motion ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 320, height: 525 });
+    await openGame(page, { freeze: true });
+    await page.evaluate(() => {
+      const style = document.documentElement.style;
+      style.setProperty('--tg-content-safe-area-inset-top', '68px');
+      style.setProperty('--tg-content-safe-area-inset-bottom', '44px');
+      style.setProperty('--tg-content-safe-area-inset-left', '18px');
+      style.setProperty('--tg-content-safe-area-inset-right', '18px');
+    });
+    const shaft = page.locator('#shaft');
+    const playHeight = (await shaft.boundingBox()).height;
+    for (const target of [-60, 137, -43, 4, -45, -18]) await dropAt(page, target);
+    await waitPhase(page, 'finished');
+    await page.clock.runFor(300);
+    const game = page.getByRole('main');
+    const review = page.getByRole('button', { name: 'Посмотреть момент потери' });
+    const before = await page.locator('#delivered').textContent();
+    const progress = await page.evaluate(() => JSON.stringify(localStorage));
+    await expect(review).toBeInViewport({ ratio: 1, timeout: 800 });
+    const bounds = await review.boundingBox();
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(525 - 44);
+    expect((await shaft.boundingBox()).height).toBe(playHeight);
+    await review.press('Enter');
+    await expect(game).toHaveAttribute('data-replay', 'true');
+    await expect(page.locator('#next-label')).toHaveText('Тяжёлая коробка · 4 этаж');
+    await expect(page.locator('#progress-label')).toHaveText('Посылка 2 из 6');
+    await expect(page.getByRole('button', { name: 'Закрыть запись' })).toBeFocused();
+    await page.clock.runFor(900);
+    await expect(page.locator('#instruction')).toHaveText('Мимо настила');
+    await page.clock.runFor(450);
+    await expect(page.locator('#instruction')).toHaveText('Мимо настила');
+    await page.clock.runFor(800);
+    await expect(game).toHaveAttribute('data-phase', 'finished');
+    await expect(game).toHaveAttribute('data-replay', 'false');
+    await expect(page.locator('#delivered')).toHaveText(before);
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).toBe(progress);
+    const again = page.getByRole('button', { name: 'Переиграть' });
+    await expect(again).toBeFocused();
+    await again.press('Enter');
+    await expect(game).toHaveAttribute('data-box', '0');
+    await expect(review).toBeHidden();
+  });
+}
+
 test('real balanced landings build a streak and a missed drop breaks it', async ({ page }) => {
   await openGame(page, { freeze: true });
   const cue = page.locator('#landing-cue');

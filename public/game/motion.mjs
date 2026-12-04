@@ -26,12 +26,12 @@ export function showText(element, text) {
   if (element.textContent === text) return;
   element.textContent = text;
   if (text && !element.closest('[hidden], dialog:not([open])')) {
-    move(element, [{ opacity: .46 }, { opacity: 1 }], 120);
+    move(element, [{ opacity: .78 }, { opacity: 1 }], 95);
   } else active.get(element)?.cancel();
 }
 
-export function turnDisplay(element) {
-  move(element, [{ transform: 'rotateX(-21deg)', opacity: .65 }, { transform: 'rotateX(0)', opacity: 1 }], 145);
+export function lightDisplay(element) {
+  move(element, [{ opacity: .78 }, { opacity: 1 }], 95);
 }
 
 export function watchDialog(dialog, onChange) {
@@ -41,9 +41,7 @@ export function watchDialog(dialog, onChange) {
   function remember() {
     if (!dialog.open) return;
     const { left, top, width, height } = dialog.getBoundingClientRect();
-    const boxWidth = dialog.offsetWidth;
-    const boxHeight = dialog.offsetHeight;
-    bounds = { left: left + (width - boxWidth) / 2, top: top + (height - boxHeight) / 2, width: boxWidth, height: boxHeight };
+    bounds = { left, top, width, height };
   }
   dialog.addEventListener('scroll', () => { if (dialog.open) scrollTop = dialog.scrollTop; });
   new ResizeObserver(remember).observe(dialog);
@@ -54,7 +52,7 @@ export function watchDialog(dialog, onChange) {
     if (dialog.open) {
       scrollTop = dialog.scrollTop;
       remember();
-      move(dialog, [{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'scale(1)' }], 190);
+      move(dialog, [{ opacity: .8 }, { opacity: 1 }], 135);
     } else if (bounds?.width && !document.hidden && !matchMedia(reducedMotion).matches) {
       const { left, top, width, height } = bounds;
       const veil = document.createElement('div');
@@ -71,8 +69,7 @@ export function watchDialog(dialog, onChange) {
       document.body.append(veil);
       sheet.scrollTop = scrollTop;
       ghost = veil;
-      const leaving = move(veil, [{ opacity: 1 }, { opacity: 0 }], 155);
-      move(sheet, [{ transform: 'scale(1)' }, { transform: 'scale(.985)' }], 155);
+      const leaving = move(veil, [{ opacity: .84 }, { opacity: 0 }], 135);
       const remove = () => { veil.remove(); if (ghost === veil) ghost = null; };
       leaving?.addEventListener('finish', remove, { once: true });
       leaving?.addEventListener('cancel', remove, { once: true });

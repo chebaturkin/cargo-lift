@@ -59,6 +59,23 @@ test('existing players and self-invites do not activate', async t => {
   assert.equal((await call(1, 'lookup', { code: invite.code })).activations, 0);
 });
 
+test('a solo run on the invited route does not count as a reply', async t => {
+  const { call, advance, open, ownerInvite } = fixture(t);
+  const invite = await ownerInvite();
+  const { runId } = await call(2, 'open', { route: DEFAULT_ROUTE, challenge: false }, invite.code);
+  advance();
+  const solo = await call(2, 'finish', { runId, trace: balanced }, invite.code);
+  assert.equal(solo.result.delivered, 6);
+  assert.equal(solo.comparison, null);
+  assert.equal((await call(1, 'lookup', { code: invite.code })).friendResult, null);
+
+  const reply = await open(2, invite.code);
+  advance();
+  const completed = await call(2, 'finish', { ...reply, trace: tilted }, invite.code);
+  assert.equal(completed.comparison.delivered, 6);
+  assert.equal((await call(1, 'lookup', { code: invite.code })).friendResult.delivered, 5);
+});
+
 test('simultaneous valid finishes by one invitee count once', async t => {
   const { call, advance, open, ownerInvite } = fixture(t);
   const invite = await ownerInvite();

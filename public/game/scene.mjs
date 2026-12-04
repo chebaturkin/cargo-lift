@@ -185,13 +185,14 @@ function box(ctx, body, x, bottom, integrity = 100) {
 
 function landingGuide(ctx, run, preview, x, bottom) {
   const { status, surface, targetZones } = preview;
+  const aligned = status === 'balanced';
   for (const [start, end] of targetZones) {
     const left = center + start * scale;
     const right = center + end * scale;
-    const cap = Math.min(2.5, (right - left) / 2);
-    roundedFill(ctx, signal, left, 91, right - left, 2.5, 1);
-    roundedFill(ctx, signal, left, 88, cap, 7, 1);
-    roundedFill(ctx, signal, right - cap, 88, cap, 7, 1);
+    const cap = Math.min(3, (right - left) / 2);
+    roundedFill(ctx, signal, left, 91, right - left, aligned ? 4 : 2, 1);
+    roundedFill(ctx, signal, left, 87, cap, 8, 1);
+    roundedFill(ctx, signal, right - cap, 87, cap, 8, 1);
   }
 
   const localX = x - center;

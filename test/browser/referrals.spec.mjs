@@ -311,6 +311,21 @@ test('a Node-hosted invitation restores the contrast route and its rematch count
     expect(retry.comparison).toEqual(first.result);
     expect(guest.calls[0].query.route).toBe(selected.id);
     expect(retry.result).toEqual(replay(selected, guest.calls.find(({ query }) => query.action === 'finish').query.trace));
+
+    await guest.page.getByRole('button', { name: 'Маршруты' }).click();
+    await guest.page.getByRole('button', { name: 'Сыграть обычный рейс' }).click();
+    await expect(guest.page.getByRole('main')).toHaveAttribute('data-mode', 'campaign');
+    guest.calls.length = 0;
+    const solo = await playRoute(guest, { advance });
+    expect(solo.comparison).toBeNull();
+    expect(guest.calls.find(({ query }) => query.action === 'open').query).toMatchObject({ challenge: false });
+
+    await guest.page.getByRole('button', { name: 'Маршруты' }).click();
+    await guest.page.getByRole('button', { name: 'Вернуться к вызову' }).click();
+    await expect(guest.page.getByRole('main')).toHaveAttribute('data-mode', 'challenge');
+    await expect(guest.page.locator('#route-name')).toHaveText(selected.name);
+    await expect(guest.page.locator('#instruction')).toHaveText(`Друг доставил ${first.result.delivered} из 6. Попробуй этот рейс`);
+
     await owner.page.getByRole('button', { name: 'Проверить ответ друга' }).click();
     await expect(owner.page.locator('#share-status')).toContainText('Друг завершил рейс');
     expect(owner.calls.at(-1).result.activations).toBe(1);

@@ -65,10 +65,11 @@
       </div>
 
       <div class="controls">
-        <p class="instruction" id="instruction" role="status">Сбрось в отмеченную зону</p>
+        <p class="instruction" id="instruction" role="status">Сбрось, когда коробка над меткой</p>
         <div class="main-actions">
           <button id="drop" class="primary" type="button">Сбросить посылку</button>
           <button id="again" class="primary" type="button" hidden>Переиграть</button>
+          <button id="watch-loss" class="panel-button" type="button" hidden>Посмотреть момент потери</button>
           <button id="stop-replay" class="primary" type="button" hidden>Закрыть запись</button>
         </div>
         <div class="receipt-actions">
@@ -86,6 +87,10 @@
       <h2 id="route-title">Маршруты</h2>
       <form method="dialog"><button class="panel-button" type="submit">Закрыть</button></form>
     </header>
+    <div class="invite-option" id="invite-option" hidden>
+      <p id="invite-mode">Вызов по ссылке</p>
+      <button id="switch-invite" class="panel-button" type="button"></button>
+    </div>
     <section class="daily-panel" aria-labelledby="daily-title">
       <div class="daily-head">
         <h3 id="daily-title">Рейс дня</h3>
@@ -118,8 +123,10 @@
   </dialog>
   <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-title">
     <h2 id="share-title">Вызов на рейс</h2>
-    <label for="share-link">Ссылка на рейс</label>
-    <input id="share-link" type="url" readonly>
+    <div id="share-field" hidden>
+      <label for="share-link">Ссылка на рейс</label>
+      <input id="share-link" type="url" readonly>
+    </div>
     <p id="share-status" role="status">У друга будут те же посылки. Сравните результаты</p>
     <div class="share-actions">
       <button id="copy-link" type="button">Копировать</button>

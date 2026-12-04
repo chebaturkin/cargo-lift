@@ -63,7 +63,7 @@ export function createService(app) {
   return {
     lookup: code => call('lookup', code ? { code } : {}),
     leaderboard: route => call('leaderboard', route ? { route } : {}),
-    open: route => call('open', { route }),
+    open: (route, { solo = false } = {}) => call('open', solo ? { route, challenge: false } : { route }),
     finish(runId, trace) {
       if (!inFlight.has(runId)) pending.add(runId, trace);
       return sendFinish(runId, trace);

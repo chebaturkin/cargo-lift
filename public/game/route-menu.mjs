@@ -5,7 +5,7 @@ import { showText } from './motion.mjs';
 const medals = { bronze: 'Бронза', silver: 'Серебро', gold: 'Золото' };
 const dateFormat = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-export function createRouteMenu({ progression, service, selected, select, onOpen, haptics }) {
+export function createRouteMenu({ progression, service, selected, select, onOpen, haptics, inviteMode, switchInvite }) {
   const dialog = document.querySelector('#route-dialog');
   const campaign = document.querySelector('#campaign');
   const dailyDate = document.querySelector('#daily-date');
@@ -18,6 +18,9 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
   const rankingOwn = document.querySelector('#ranking-own');
   const mastery = document.querySelector('#mastery');
   const vibration = document.querySelector('#vibration');
+  const inviteOption = document.querySelector('#invite-option');
+  const inviteLabel = document.querySelector('#invite-mode');
+  const inviteButton = document.querySelector('#switch-invite');
   let opening = 0;
   let tableRequest = 0;
 
@@ -42,6 +45,7 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
     const medal = best && medals[medalFor(best)];
     button.disabled = !progression.unlocked(route.id);
     button.type = 'button';
+    button.dataset.route = route.id;
     button.setAttribute('aria-label', route.name);
     if (selected().id === route.id) button.setAttribute('aria-current', 'true');
     number.className = 'campaign-number';
@@ -63,6 +67,7 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
     tableRequest += 1;
     ranking.hidden = true;
     tableButton.setAttribute('aria-expanded', 'false');
+    rankingList.removeAttribute('aria-busy');
     rankingList.replaceChildren();
     rankingOwn.hidden = true;
   }
@@ -72,6 +77,8 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
     onOpen();
     opening += 1;
     dailyButton.disabled = false;
+    dailyButton.textContent = 'Начать рейс дня';
+    renderInviteOption();
     updateDailyDate(getRoute(dailyRouteId()));
     hideRanking();
     campaign.replaceChildren(...CAMPAIGN.map(campaignRow));
@@ -80,6 +87,18 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
       : 'Латунная каретка за золото на всех пяти рейсах кампании';
     vibration.setAttribute('aria-pressed', String(haptics.isEnabled()));
     dialog.showModal();
+  }
+
+  function renderInviteOption() {
+    const invite = inviteMode();
+    const focused = document.activeElement === inviteButton;
+    inviteOption.hidden = !invite;
+    if (invite) {
+      inviteLabel.textContent = invite.label;
+      inviteButton.textContent = invite.action;
+    } else if (focused) {
+      dialog.querySelector('button').focus();
+    }
   }
 
   async function showRanking(route, confirmation) {
@@ -94,6 +113,7 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
       return;
     }
     showText(rankingStatus, 'Загружаем результаты с сервера');
+    rankingList.setAttribute('aria-busy', 'true');
     try {
       if (confirmation) await confirmation;
       if (request !== tableRequest || !dialog.open) return;
@@ -122,10 +142,16 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
       }
     } catch {
       if (request === tableRequest && dialog.open) showText(rankingStatus, 'Не удалось загрузить таблицу. Попробуй ещё раз.');
+    } finally {
+      if (request === tableRequest) rankingList.removeAttribute('aria-busy');
     }
   }
 
   document.querySelector('#route-menu').addEventListener('click', open);
+  inviteButton.addEventListener('click', () => {
+    dialog.close();
+    switchInvite();
+  });
   dialog.addEventListener('close', () => { if (!dialog.open) hideRanking(); });
   tableButton.addEventListener('click', () => {
     if (tableButton.getAttribute('aria-expanded') === 'true') hideRanking();
@@ -136,6 +162,7 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
     let daily;
     if (service) {
       dailyButton.disabled = true;
+      dailyButton.textContent = 'Открываем рейс…';
       try { daily = getRoute((await service.leaderboard()).route); } catch { /* Local date still selects a playable route. */ }
       if (!dialog.open || instance !== opening) return;
       dailyButton.disabled = false;
@@ -146,6 +173,15 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
 
   return {
     isOpen: () => dialog.open,
+    refreshInvite() {
+      if (!dialog.open) return;
+      renderInviteOption();
+      const current = selected().id;
+      for (const button of campaign.querySelectorAll('button[data-route]')) {
+        if (button.dataset.route === current) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+      }
+    },
     openBoard(route, confirmation) {
       open();
       void showRanking(route, confirmation);
