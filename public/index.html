@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#e9e4d7">
+  <meta name="theme-color" content="#ebe5d7">
   <meta name="description" content="Лифт — аркада про доставку посылок. Сбрасывай коробки на платформу и держи баланс до нужного этажа.">
   <meta name="lift-transport" content="serverless">
   <title>Лифт — аркада про доставку посылок</title>
@@ -23,34 +23,34 @@
       </button>
     </header>
 
-    <div class="manifest">
-      <div class="dispatch"><span>Маршрут</span><strong id="route-name">Утренний рейс</strong></div>
+    <div class="manifest" role="group" aria-label="Рейс">
+      <strong id="route-name">Утренний рейс</strong>
       <div class="floors" aria-label="Этажи маршрута">
         <span data-floor="2">02</span><span data-floor="4">04</span><span data-floor="7">07</span>
       </div>
     </div>
 
     <section class="machine" aria-label="Грузовой лифт">
-      <div class="machine-head">
-        <span class="bolt" aria-hidden="true"></span>
-        <div class="display"><span>ЭТАЖ</span><output id="floor" aria-label="Текущий этаж">00</output></div>
-        <span class="bolt" aria-hidden="true"></span>
-      </div>
-      <canvas id="shaft" aria-label="Шахта лифта и движущаяся каретка"></canvas>
-      <div class="machine-foot"><span id="next-label">Мягкая коробка</span><span id="progress-label">Посылка 1 из 6</span></div>
+      <div class="shaft-frame">
+        <canvas id="shaft" aria-label="Шахта лифта и движущаяся каретка"></canvas>
+        <div class="display"><span>Этаж</span><output id="floor" aria-label="Текущий этаж">00</output></div>
+        <p class="delivery-cue" id="delivery-cue" aria-hidden="true" hidden></p>
 
-      <div id="paused" class="pause-panel" hidden>
-        <button id="resume" class="primary" type="button">Продолжить</button>
-      </div>
+        <div id="paused" class="pause-panel" hidden>
+          <button id="resume" class="primary" type="button">Продолжить</button>
+        </div>
 
-      <section id="receipt" class="receipt" hidden aria-labelledby="result-title">
-        <p class="receipt-kicker">Доставлено</p>
-        <h2 id="result-title">Рейс окончен</h2>
-        <p class="receipt-score"><strong id="delivered">0</strong><span> / 6</span></p>
-        <p class="receipt-integrity" id="integrity"></p>
-        <ul class="parcels" id="parcels" aria-label="Посылки рейса"></ul>
-        <p class="comparison" id="comparison" hidden></p>
-      </section>
+        <section id="receipt" class="receipt" hidden aria-labelledby="result-title">
+          <p class="receipt-kicker" id="receipt-kicker">Доставлено</p>
+          <h2 id="result-title">Рейс окончен</h2>
+          <p class="receipt-score"><strong id="delivered">0</strong><span> / 6</span></p>
+          <p class="receipt-integrity" id="integrity"></p>
+          <p class="comparison" id="comparison" hidden></p>
+          <p class="receipt-tip" id="receipt-tip" hidden></p>
+          <ul class="parcels" id="parcels" aria-label="Посылки рейса"></ul>
+        </section>
+      </div>
+      <div class="machine-foot" id="machine-foot"><span id="next-label">Лёгкая коробка · 2 этаж</span><span id="progress-label">Посылка 1 из 6</span></div>
     </section>
 
     <div class="controls">
@@ -64,7 +64,7 @@
     <h2 id="share-title">Пригласить на рейс</h2>
     <label for="share-link">Ссылка на рейс</label>
     <input id="share-link" type="url" readonly>
-    <p id="share-status" role="status">Ссылка открывает ту же последовательность посылок</p>
+    <p id="share-status" role="status">У друга будут те же посылки. Сравните результаты</p>
     <div class="share-actions">
       <button id="copy-link" type="button">Копировать</button>
       <button id="send-link" type="button">Отправить</button>

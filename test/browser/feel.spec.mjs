@@ -25,6 +25,18 @@ async function waitPhase(page, phase) {
 
 const canvasFrame = page => page.locator('#shaft').evaluate(canvas => canvas.toDataURL());
 
+const carriagePosition = page => page.locator('#shaft').evaluate(canvas => {
+  const row = canvas.getContext('2d').getImageData(0, Math.floor(canvas.height * .182), canvas.width, 1).data;
+  const positions = [];
+  for (let x = 0; x < canvas.width; x++) {
+    const [red, green, blue] = row.subarray(x * 4, x * 4 + 3);
+    if (red === 223 && green === 180 && blue === 97) positions.push(x);
+  }
+  if (!positions.length) return null;
+  const center = (positions[0] + positions.at(-1)) / 2;
+  return center * 384 / canvas.width - 192;
+});
+
 test('drop remains fully reachable inside the Telegram safe area on a short screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 525 });
   await openGame(page);
@@ -91,6 +103,39 @@ test('rapid taps release one box and a paused trip resumes from the same frame',
   await waitPhase(page, 'arrival');
   await expect(page.locator('#floor')).toHaveText('02');
   await expect(page.locator('#progress-label')).toHaveText(/Доставлено [01] из 6/);
+});
+
+test('addressed delivery has its own marker and all six deliveries earn a distinct receipt', async ({ page }) => {
+  await openGame(page);
+  await page.clock.pauseAt(new Date(Date.now() + 100));
+  const drop = page.getByRole('button', { name: dropName });
+  const targets = [-60, 18, -42, 5, -45, -18];
+  for (const [index, target] of targets.entries()) {
+    await waitPhase(page, 'aim');
+    let position;
+    for (let step = 0; step < 300; step++) {
+      position = await carriagePosition(page);
+      if (position !== null && Math.abs(position - target) < 3) break;
+      await page.clock.runFor(16);
+    }
+    expect(position).not.toBeNull();
+    expect(Math.abs(position - target)).toBeLessThan(3);
+    await drop.dispatchEvent('click');
+    await waitPhase(page, 'fall');
+    if (index === 0) {
+      await waitPhase(page, 'settle');
+      await expect(page.locator('#instruction')).toHaveText('Платформа приняла груз');
+      await expect(page.locator('#delivery-cue')).toBeHidden();
+    }
+    if (index === 1) {
+      await waitPhase(page, 'arrival');
+      await expect(page.locator('#delivery-cue')).toHaveText('Доставлено +1');
+      await expect(page.locator('#delivery-cue')).toBeVisible();
+    }
+  }
+  await waitPhase(page, 'finished');
+  await expect(page.locator('#delivered')).toHaveText('6');
+  await expect(page.getByText('Все посылки доставлены')).toBeVisible();
 });
 
 test('changing reduced motion while moving stops the decorative rail scroll', async ({ page }) => {

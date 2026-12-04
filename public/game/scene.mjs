@@ -30,14 +30,14 @@ function bolt(ctx, x, y) {
   ctx.fillRect(x - 2, y - 1, 4, 1);
 }
 
-function shaft(ctx, run) {
-  const backdrop = ctx.createLinearGradient(0, 0, width, height);
-  backdrop.addColorStop(0, '#425348');
-  backdrop.addColorStop(1, '#283833');
+function shaft(ctx, run, reducedMotion) {
+  const backdrop = ctx.createRadialGradient(center, 213, 25, center, 200, 264);
+  backdrop.addColorStop(0, '#596d5d');
+  backdrop.addColorStop(1, '#273c33');
   ctx.fillStyle = backdrop;
   ctx.fillRect(0, 0, width, height);
 
-  const offset = run.phase === 'travel' && !matchMedia('(prefers-reduced-motion: reduce)').matches ? (run.tripProgress * 550) % 120 : 0;
+  const offset = run.phase === 'travel' && !reducedMotion ? (run.tripProgress * 550) % 120 : 0;
   ctx.fillStyle = '#1f302c';
   ctx.fillRect(46, 0, 7, height);
   ctx.fillRect(331, 0, 7, height);
@@ -72,7 +72,15 @@ function shaft(ctx, run) {
     const opening = Math.min(42, run.phaseTicks * 3);
     ctx.fillStyle = '#172d23';
     ctx.fillRect(center - opening, 123, opening * 2, deckY - 113);
-    ctx.fillStyle = '#a4b67f';
+    if (run.outgoing.length) {
+      const light = ctx.createLinearGradient(center, 123, center, deckY + 10);
+      light.addColorStop(0, '#f2d594');
+      light.addColorStop(.63, '#bdb879');
+      light.addColorStop(1, '#6d825f');
+      ctx.fillStyle = light;
+      ctx.fillRect(center - opening, 123, opening * 2, deckY - 113);
+    }
+    ctx.fillStyle = run.outgoing.length ? '#efe3b5' : '#a4b67f';
     ctx.fillRect(center - opening, 123, 2, deckY - 113);
     ctx.fillRect(center + opening - 2, 123, 2, deckY - 113);
   }
@@ -181,7 +189,21 @@ function carriage(ctx, run) {
   }
 }
 
-function platform(ctx, run) {
+function contactPulse(ctx, impact, tick, reducedMotion) {
+  if (!impact || tick - impact.tick >= 21) return;
+  const progress = (tick - impact.tick) / 21;
+  const radius = reducedMotion ? 21 : 18 + progress * (31 + impact.mass * 3);
+  ctx.save();
+  ctx.globalAlpha = (1 - progress) * .9;
+  ctx.strokeStyle = '#ffe4a8';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(impact.x, impact.y, radius, radius * .27, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function platform(ctx, run, impact, reducedMotion) {
   ctx.save();
   ctx.translate(center, deckY + run.compression * scale);
   ctx.rotate(run.angle / 1000);
@@ -201,6 +223,7 @@ function platform(ctx, run) {
     polygon(ctx, '#3f4935', [x, 20], [x + 7, 20], [x + 13, 13], [x + 6, 13]);
   }
   ctx.restore();
+  contactPulse(ctx, impact, run.tick, reducedMotion);
   for (const body of run.deck) box(ctx, body, body.x * scale, -body.bottom * scale, run.parcels[body.index].integrity);
   ctx.restore();
 }
@@ -225,6 +248,7 @@ export function createScene(canvas) {
   const ctx = canvas.getContext('2d');
   let lastRun;
   let lastTick;
+  let impact;
   const resize = () => {
     const scale = Math.min(devicePixelRatio || 1, 2);
     canvas.width = Math.max(1, Math.round(canvas.clientWidth * scale));
@@ -234,13 +258,14 @@ export function createScene(canvas) {
   new ResizeObserver(resize).observe(canvas);
   resize();
 
-  return run => {
+  function draw(run) {
     if (run === lastRun && run.tick === lastTick) return;
     lastRun = run;
     lastTick = run.tick;
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-    shaft(ctx, run);
-    platform(ctx, run);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    shaft(ctx, run, reducedMotion);
+    platform(ctx, run, impact?.run === run ? impact : null, reducedMotion);
     carriage(ctx, run);
     if (run.dropping) box(ctx, run.dropping, center + run.dropping.x * scale, deckY - run.dropping.bottom * scale);
     for (const body of run.fallingOff) {
@@ -261,5 +286,18 @@ export function createScene(canvas) {
       ctx.restore();
     }
     gauge(ctx, run);
-  };
+  }
+
+  function contact(run, event) {
+    const body = run.deck.find(item => item.index === event.box);
+    impact = {
+      run,
+      tick: run.tick,
+      x: (body?.x ?? run.carriageX) * scale,
+      y: -(body?.bottom ?? 0) * scale,
+      mass: event.mass
+    };
+  }
+
+  return { draw, contact };
 }

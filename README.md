@@ -62,6 +62,9 @@ npx tgcloud migrate --safe
 
 ## Материалы
 
+- [Позиционирование и цель релиза](docs/positioning.md)
+- [Дизайн-система](docs/design-system.md)
+- [Карточка и графика для Telegram](docs/telegram/README.md)
 - [Исследование жанра, правила и критерии приёмки](docs/superpowers/specs/2026-12-04-game-design.md)
 - [Порядок реализации и проверки](docs/superpowers/plans/2026-12-04-game.md)
 

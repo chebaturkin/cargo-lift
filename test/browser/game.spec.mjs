@@ -59,6 +59,37 @@ test('Telegram challenge submits the browser trace and shows the confirmed compa
   await expect(page.getByRole('button', { name: 'Проверить ответ друга' })).toBeVisible();
 });
 
+test('a confirmed comparison explains when parcel condition breaks a delivery tie', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 525 });
+  const ownerResult = { delivered: 4, integrity: 360 };
+  await page.exposeFunction('liftTestEndpoint', query => {
+    if (query.action === 'lookup') return { route: DEFAULT_ROUTE, ruleset: 1, ownerResult, own: false };
+    if (query.action === 'open') return { runId: '000000000000000000000002' };
+    return { runId: query.runId, result: { delivered: 4, integrity: 370 }, comparison: ownerResult };
+  });
+  await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({
+    contentType: 'text/javascript',
+    body: `window.Telegram={WebApp:{initData:'test-fixture',initDataUnsafe:{start_param:'lift_000000000000000000000001',user:{id:2}},
+      Serverless:{call(name,query,callback){window.liftTestEndpoint(query).then(value=>callback(null,value))}}}};`
+  }));
+  await page.clock.install();
+  await page.goto('/');
+  await page.evaluate(() => {
+    for (const [side, length] of Object.entries({ top: 44, bottom: 28, left: 18, right: 18 })) {
+      document.documentElement.style.setProperty(`--tg-content-safe-area-inset-${side}`, `${length}px`);
+    }
+  });
+  const drop = page.getByRole('button', { name: 'Сбросить посылку' });
+  for (let box = 1; box <= 6; box++) {
+    await drop.click();
+    await page.clock.runFor(6_750);
+  }
+  const comparison = page.locator('#comparison');
+  await expect(comparison).toHaveText('Ты впереди по сохранности. У друга 360 из 400');
+  await expect(page.locator('#delivered')).toBeInViewport({ ratio: 1 });
+  await expect(comparison).toBeInViewport({ ratio: 1 });
+});
+
 test('the owner can reopen a challenge and see the original comparison before playing again', async ({ page }) => {
   const calls = [];
   await page.exposeFunction('liftTestEndpoint', query => {
@@ -93,6 +124,7 @@ test('a short webview can copy the same route through a selectable field when cl
   await page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
   const field = page.getByRole('textbox', { name: 'Ссылка на рейс' });
   await expect(field).toBeVisible();
+  await expect(page.locator('#share-status')).toHaveText('У друга будут те же посылки. Сравните результаты');
   await page.getByRole('button', { name: 'Копировать' }).click();
   await expect(page.getByText('Выдели и скопируй ссылку из поля')).toBeVisible();
   const url = await field.inputValue();

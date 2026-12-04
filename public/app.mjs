@@ -15,10 +15,14 @@ const pausePanel = document.querySelector('#paused');
 const resumeButton = document.querySelector('#resume');
 const instruction = document.querySelector('#instruction');
 const receipt = document.querySelector('#receipt');
+const receiptKicker = document.querySelector('#receipt-kicker');
+const receiptTip = document.querySelector('#receipt-tip');
+const machineFoot = document.querySelector('#machine-foot');
 const nextLabel = document.querySelector('#next-label');
 const progressLabel = document.querySelector('#progress-label');
 const floor = document.querySelector('#floor');
 const floorMarkers = [...document.querySelectorAll('[data-floor]')];
+const deliveryCue = document.querySelector('#delivery-cue');
 const parcels = document.querySelector('#parcels');
 const delivered = document.querySelector('#delivered');
 const integrity = document.querySelector('#integrity');
@@ -33,11 +37,16 @@ const checkReply = document.querySelector('#check-reply');
 
 const boxNames = { light: 'Лёгкая коробка', heavy: 'Тяжёлая коробка', fragile: 'Хрупкая посылка' };
 const parcelStates = { delivered: 'Доставлена', slip: 'Соскользнула', miss: 'Мимо настила', crushed: 'Разбилась' };
+const retryTips = {
+  slip: 'Положи следующую коробку с другой стороны, чтобы уравновесить груз',
+  miss: 'Дождись, пока коробка окажется над центром настила',
+  crushed: 'Ставь тяжёлую коробку рядом с хрупкой'
+};
 const params = new URLSearchParams(location.search);
 const telegram = getTelegram();
 const service = createService(telegram);
 const telegramStart = telegram?.initDataUnsafe?.start_param;
-const draw = createScene(shaft);
+const scene = createScene(shaft);
 const feedback = createFeedback();
 
 let route = getRoute(params.get('route')) ?? getRoute(DEFAULT_ROUTE);
@@ -90,6 +99,10 @@ function renderStatus() {
   dropButton.hidden = done;
   againButton.hidden = !done;
   receipt.hidden = !done;
+  machineFoot.hidden = done;
+  const arrived = run.phase === 'arrival' ? run.outgoing.length : 0;
+  deliveryCue.hidden = !arrived || paused;
+  if (arrived) deliveryCue.textContent = `Доставлено +${arrived}`;
 
   for (const marker of floorMarkers) {
     const position = Number(marker.dataset.floor);
@@ -130,8 +143,7 @@ function renderStatus() {
       else instruction.textContent = run.outgoing.length === 1 ? 'Посылка доставлена' : 'Посылки доставлены';
     }
   } else if (done) {
-    nextLabel.textContent = 'Маршрут пройден';
-    progressLabel.textContent = '';
+    receipt.scrollTop = 0;
     instruction.textContent = '';
   } else {
     instruction.textContent = run.phase === 'fall' ? 'Коробка падает' : message || 'Платформа приняла груз';
@@ -145,7 +157,10 @@ function renderComparison(result, target, demo = false) {
   }
   const rank = compareResults(result, target);
   const headline = rank > 0 ? 'Ты впереди' : rank < 0 ? 'Друг впереди' : 'Ничья';
-  comparison.textContent = `${demo ? 'Демо · ' : ''}${headline} · у друга ${target.delivered} из 6`;
+  const detail = rank && result.delivered === target.delivered
+    ? ` по сохранности. У друга ${target.integrity} из ${target.delivered * 100}`
+    : ` · у друга ${target.delivered} из 6`;
+  comparison.textContent = `${demo ? 'Демо · ' : ''}${headline}${detail}`;
   comparison.hidden = false;
 }
 
@@ -167,6 +182,12 @@ async function confirmResult(completed, opening) {
 
 function renderReceipt() {
   const result = run.result;
+  const complete = result.delivered === run.route.boxes.length;
+  const lostParcel = result.parcels.find(parcel => retryTips[parcel.status]);
+  receipt.dataset.outcome = complete ? 'complete' : 'partial';
+  receiptKicker.textContent = complete ? 'Все посылки доставлены' : 'Доставлено';
+  receiptTip.hidden = !lostParcel;
+  receiptTip.textContent = lostParcel ? retryTips[lostParcel.status] : '';
   delivered.textContent = result.delivered;
   integrity.textContent = result.delivered ? `Сохранность ${result.integrity} из ${result.delivered * 100}` : 'На этот раз посылки не доехали';
   parcels.replaceChildren(...result.parcels.map(parcel => {
@@ -217,12 +238,13 @@ function playFrame(now) {
     for (const event of events) {
       feedback.play(event);
       haptic(telegram, event);
+      if (event.kind === 'contact') scene.contact(run, event);
       if (event.kind === 'lost') message = parcelStates[event.reason];
       if (event.kind === 'finish') renderReceipt();
     }
   }
   renderStatus();
-  draw(run);
+  scene.draw(run);
   requestAnimationFrame(playFrame);
 }
 
@@ -294,7 +316,7 @@ async function launchShare() {
   }
   if (run !== completed) return;
   shareLink.value = link;
-  shareStatus.textContent = isDemo && service ? 'Ссылка на тот же рейс в веб-демо' : 'Ссылка открывает ту же последовательность посылок';
+  shareStatus.textContent = isDemo && service ? 'Ссылка на тот же рейс в веб-демо' : 'У друга будут те же посылки. Сравните результаты';
   checkReply.hidden = isDemo;
   sendLink.hidden = typeof telegram?.openTelegramLink !== 'function' && typeof navigator.share !== 'function';
   shareDialog.showModal();
@@ -350,7 +372,7 @@ checkReply.addEventListener('click', async () => {
 
 async function boot() {
   renderStatus();
-  draw(run);
+  scene.draw(run);
   if (loading) {
     try {
       const invite = await service.lookup();
