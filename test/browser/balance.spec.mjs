@@ -41,7 +41,7 @@ test('after unloading the live cue distinguishes adding to the heavy side from b
   await expect(page.locator('#delivered')).toHaveText('3');
   await expect(page.locator('#receipt-tip')).toContainText('с другой стороны');
 
-  await page.getByRole('button', { name: 'Ещё раз' }).dispatchEvent('click');
+  await page.getByRole('button', { name: 'Переиграть' }).dispatchEvent('click');
   await expect(page.locator('#route-name')).toHaveText('Утренний рейс');
   for (const target of targets.slice(0, 2)) await dropAt(page, target);
   expect((await dropAt(page, targets[2])).cue).toBe('Баланс');

@@ -77,7 +77,7 @@ test('the official Telegram SDK compares an invited route and retries a lost rep
   try {
     const owner = await openMiniApp(context, store, 1);
     const first = await playRoute(owner, store);
-    await owner.page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    await owner.page.getByRole('button', { name: 'Вызвать друга' }).click();
     const link = owner.page.getByRole('textbox', { name: 'Ссылка на рейс' });
     await expect(link).toBeVisible();
     const invitation = new URL(await link.inputValue());
@@ -196,7 +196,7 @@ test('a shared host mounts the signed Mini App below /lift/ without a separate l
     await page.getByRole('button', { name: 'Таблица этого рейса' }).click();
     await expect(page.locator('#ranking-list li')).toContainText('1. Ты');
     await page.getByRole('button', { name: 'Закрыть' }).click();
-    await page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    await page.getByRole('button', { name: 'Вызвать друга' }).click();
     await expect(page.getByRole('textbox', { name: 'Ссылка на рейс' })).toHaveValue(/^https:\/\/t\.me\/ParcelLiftBot\?startapp=lift_[a-f0-9]{24}$/);
     await page.getByRole('button', { name: 'Проверить ответ друга' }).click();
     await expect(page.locator('#share-status')).toHaveText('По этой ссылке пока нет завершённого рейса');
@@ -238,7 +238,7 @@ test('signed Telegram previews play the same Node-hosted route across a server r
     const base = `http://127.0.0.1:${port}`;
     const owner = await openHttpMiniApp(context, base, signedLaunch(token, 101, now));
     const first = await playRoute(owner, { advance });
-    await owner.page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    await owner.page.getByRole('button', { name: 'Вызвать друга' }).click();
     const link = owner.page.getByRole('textbox', { name: 'Ссылка на рейс' });
     await expect(link).toBeVisible();
     const invitation = new URL(await link.inputValue());
@@ -290,7 +290,7 @@ test('a Node-hosted invitation restores the contrast route and its rematch count
     const base = `http://127.0.0.1:${server.address().port}`;
     const owner = await openHttpMiniApp(context, base, signedLaunch(token, 301, now), { routeId: selected.id });
     const first = await playRoute(owner, { advance });
-    await owner.page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+    await owner.page.getByRole('button', { name: 'Вызвать друга' }).click();
     const link = owner.page.getByRole('textbox', { name: 'Ссылка на рейс' });
     await expect(link).toBeVisible();
     const code = new URL(await link.inputValue()).searchParams.get('startapp');
@@ -304,7 +304,7 @@ test('a Node-hosted invitation restores the contrast route and its rematch count
     expect(response.comparison).toEqual(first.result);
 
     guest.calls.length = 0;
-    await guest.page.getByRole('button', { name: 'Ещё раз' }).click();
+    await guest.page.getByRole('button', { name: 'Переиграть' }).click();
     await expect(guest.page.locator('#route-name')).toHaveText(selected.name);
     const retry = await playRoute(guest, { advance });
     expect(retry.activated).toBe(false);

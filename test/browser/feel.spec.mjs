@@ -55,6 +55,26 @@ test('the first missed placement teaches when to wait for the next drop', async 
   await expect(page.locator('#instruction')).toHaveText('Дождись коробки над настилом');
 });
 
+test('real balanced landings build a streak and a missed drop breaks it', async ({ page }) => {
+  await openGame(page, { freeze: true });
+  const cue = page.locator('#landing-cue');
+  await dropAt(page, -25);
+  await waitPhase(page, 'settle');
+  await expect(cue).toHaveText('Точная посадка');
+  await expect(cue).toBeVisible();
+  await dropAt(page, 21);
+  await waitPhase(page, 'settle');
+  await expect(cue).toHaveText('Точная посадка ×2');
+  await dropAt(page, 137);
+  await waitPhase(page, 'settle');
+  await expect(cue).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await dropAt(page, -21);
+  await waitPhase(page, 'settle');
+  await expect(cue).toHaveText('Точная посадка');
+  expect(await cue.evaluate(element => element.getAnimations().length)).toBe(0);
+});
+
 test('drop remains fully reachable inside the Telegram safe area on a short screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 525 });
   await openGame(page);

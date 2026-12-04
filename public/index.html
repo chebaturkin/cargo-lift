@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f6f1e7">
+  <meta name="theme-color" content="#0b0e10">
   <meta name="description" content="Drop Duty — аркада про доставку посылок. Сбрасывай коробки на платформу и держи баланс до нужного этажа.">
   <meta name="lift-transport" content="serverless">
   <title>Drop Duty — грузовая аркада</title>
@@ -19,6 +19,7 @@
         <canvas id="shaft" aria-label="Шахта лифта и движущаяся каретка"></canvas>
         <p class="aim-cue" id="aim-cue" aria-live="off" hidden></p>
         <p class="delivery-cue" id="delivery-cue" aria-hidden="true" hidden></p>
+        <p class="landing-cue" id="landing-cue" role="status" hidden></p>
 
         <div id="paused" class="pause-panel" hidden>
           <button id="resume" class="primary" type="button">Продолжить</button>
@@ -67,11 +68,14 @@
         <p class="instruction" id="instruction" role="status">Сбрось в отмеченную зону</p>
         <div class="main-actions">
           <button id="drop" class="primary" type="button">Сбросить посылку</button>
-          <button id="again" class="primary" type="button" hidden>Ещё раз</button>
+          <button id="again" class="primary" type="button" hidden>Переиграть</button>
           <button id="stop-replay" class="primary" type="button" hidden>Закрыть запись</button>
         </div>
         <div class="receipt-actions">
-          <button id="share" class="share" type="button" hidden>Пригласить на этот рейс</button>
+          <div class="challenge-strip" id="challenge-strip" hidden>
+            <p id="challenge-target"></p>
+            <button id="share" class="share" type="button" aria-describedby="challenge-target">Вызвать друга</button>
+          </div>
           <button id="next-route" class="share" type="button" hidden>Рейс потяжелее</button>
         </div>
       </div>
@@ -113,7 +117,7 @@
     <button id="vibration" class="panel-button" type="button" aria-pressed="false">Вибрация</button>
   </dialog>
   <dialog id="share-dialog" class="share-dialog" aria-labelledby="share-title">
-    <h2 id="share-title">Пригласить на рейс</h2>
+    <h2 id="share-title">Вызов на рейс</h2>
     <label for="share-link">Ссылка на рейс</label>
     <input id="share-link" type="url" readonly>
     <p id="share-status" role="status">У друга будут те же посылки. Сравните результаты</p>

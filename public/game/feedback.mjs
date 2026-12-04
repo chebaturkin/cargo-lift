@@ -1,6 +1,7 @@
 const sounds = {
   release: { frequency: 510, end: 290, duration: .055, level: .028, wave: 'square' },
   contact: { frequency: 210, end: 83, duration: .12, level: .12, wave: 'triangle' },
+  clean: { frequency: 610, end: 742, duration: .075, level: .032, wave: 'sine' },
   heavy: { frequency: 142, end: 57, duration: .18, level: .17, wave: 'triangle' },
   damage: { frequency: 370, end: 126, duration: .09, level: .052, wave: 'sawtooth' },
   lost: { frequency: 118, end: 44, duration: .20, level: .10, wave: 'triangle' },

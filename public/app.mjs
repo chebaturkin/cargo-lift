@@ -14,6 +14,8 @@ const dropButton = document.querySelector('#drop');
 const againButton = document.querySelector('#again');
 const stopReplay = document.querySelector('#stop-replay');
 const shareButton = document.querySelector('#share');
+const challengeStrip = document.querySelector('#challenge-strip');
+const challengeTarget = document.querySelector('#challenge-target');
 const nextRouteButton = document.querySelector('#next-route');
 const soundButton = document.querySelector('.sound');
 const pausePanel = document.querySelector('#paused');
@@ -32,6 +34,7 @@ const floorList = document.querySelector('#floors');
 const routeButton = document.querySelector('#route-menu');
 const aimCue = document.querySelector('#aim-cue');
 const deliveryCue = document.querySelector('#delivery-cue');
+const landingCue = document.querySelector('#landing-cue');
 const parcels = document.querySelector('#parcels');
 const delivered = document.querySelector('#delivered');
 const integrity = document.querySelector('#integrity');
@@ -96,6 +99,7 @@ let mastery = false;
 let backShown = false;
 let showedMissTip = false;
 let hintBeforeDrop = false;
+let landingStreak = 0;
 
 watchDialog(routesDialog, syncBackButton);
 watchDialog(shareDialog, syncBackButton);
@@ -201,6 +205,10 @@ function renderStatus() {
   const arrived = run.phase === 'arrival' ? run.outgoing.length : 0;
   deliveryCue.hidden = !arrived || paused;
   if (arrived) showText(deliveryCue, `Доставлено +${arrived}`);
+  const cleanLanding = run.phase === 'settle' && landingStreak > 0 && !paused && !recording;
+  landingCue.hidden = !cleanLanding;
+  game.dataset.cleanLanding = String(cleanLanding);
+  if (cleanLanding) showText(landingCue, landingStreak === 1 ? 'Точная посадка' : `Точная посадка ×${landingStreak}`);
 
   for (const marker of floorMarkers) {
     const position = Number(marker.dataset.floor);
@@ -339,7 +347,8 @@ function renderReceipt() {
     return row;
   }));
   renderComparison(result, demoTarget(), true);
-  showPanel(shareButton, true);
+  challengeTarget.textContent = `Те же посылки. Твой счёт ${result.delivered}/${route.boxes.length}`;
+  showPanel(challengeStrip, true);
   if (service) verification = confirmResult(run, attempt);
 }
 
@@ -379,7 +388,8 @@ function startAgain(selected = route) {
   message = '';
   hintBeforeDrop = false;
   comparison.hidden = true;
-  showPanel(shareButton, false);
+  landingStreak = 0;
+  showPanel(challengeStrip, false);
   shareButton.disabled = false;
   nextAttempt();
   renderStatus();
@@ -395,7 +405,7 @@ function startReplay() {
   recording = run;
   run = createRun(route);
   timeReplayTransition();
-  showPanel(shareButton, false);
+  showPanel(challengeStrip, false);
   renderStatus();
   draw(run);
   stopReplay.focus({ preventScroll: true });
@@ -409,7 +419,7 @@ function endReplay() {
   paused = false;
   showPanel(pausePanel, false);
   timeReplayTransition();
-  showPanel(shareButton, true);
+  showPanel(challengeStrip, true);
   renderStatus();
   draw(run);
   againButton.focus({ preventScroll: true });
@@ -421,6 +431,16 @@ function timeReplayTransition() {
   elapsed = 0;
   dropQueued = false;
   message = '';
+}
+
+function registerContact(event, events) {
+  const body = run.deck.find(item => item.index === event.box);
+  const support = run.deck.find(item => item.index === body?.support);
+  const interrupted = events.some(item => item.kind === 'damage' || item.kind === 'lost');
+  const clean = !recording && Boolean(body) && support?.kind !== 'fragile' && !interrupted && loadSide(run) === 'balanced';
+  if (!recording) landingStreak = clean ? landingStreak + 1 : 0;
+  scene.contact(run, event, clean);
+  if (clean) feedback.play({ kind: 'clean' });
 }
 
 function playFrame(now) {
@@ -435,10 +455,11 @@ function playFrame(now) {
     for (const event of events) {
       feedback.play(event);
       if (!recording) haptics.play(event);
-      if (event.kind === 'contact') scene.contact(run, event);
+      if (event.kind === 'contact') registerContact(event, events);
       if (event.kind === 'departure') message = '';
       if (event.kind === 'damage') message = 'Сильный удар по коробке';
       if (event.kind === 'lost') {
+        if (event.reason === 'miss' && !recording) landingStreak = 0;
         const body = run.fallingOff.find(parcel => parcel.index === event.box);
         const side = body?.x < 0 ? 'влево' : 'вправо';
         message = event.reason === 'slip' ? `Груз соскользнул ${side}` : parcelStates[event.reason];
@@ -567,15 +588,20 @@ copyLink.addEventListener('click', async () => {
 });
 
 sendLink.addEventListener('click', async () => {
+  const result = run.result;
+  if (!result) return;
+  const count = `${result.delivered}/${route.boxes.length}`;
+  const condition = result.delivered ? ` · сохранность ${result.integrity}/${result.delivered * 100}` : '';
+  const challengeText = `Тот же рейс в Drop Duty. У меня ${count}${condition}. Сравним?`;
   const session = shareSession;
   try {
     if (telegram?.openTelegramLink) {
       const url = new URL('https://t.me/share/url');
       url.searchParams.set('url', shareLink.value);
-      url.searchParams.set('text', 'Пройди тот же рейс в Drop Duty');
+      url.searchParams.set('text', challengeText);
       telegram.openTelegramLink(url.href);
     } else {
-      await navigator.share({ title: 'Drop Duty', text: 'Пройди тот же рейс в Drop Duty', url: shareLink.value });
+      await navigator.share({ title: 'Drop Duty', text: challengeText, url: shareLink.value });
     }
   } catch (error) {
     if (error.name !== 'AbortError' && shareDialog.open && session === shareSession) showText(shareStatus, 'Скопируй ссылку из поля');

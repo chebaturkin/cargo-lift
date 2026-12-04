@@ -201,7 +201,7 @@ test('a reduced-motion run can deliver and replay without delaying the paper or 
   const receipt = page.locator('#receipt');
   await expect(receipt).toBeVisible();
   expect(await receipt.evaluate(element => element.getAnimations().length)).toBe(0);
-  await page.getByRole('button', { name: 'Ещё раз' }).dispatchEvent('click');
+  await page.getByRole('button', { name: 'Переиграть' }).dispatchEvent('click');
   await expect(receipt).toBeHidden();
   await expect(drop).toBeEnabled();
   await expect(drop).toBeFocused();

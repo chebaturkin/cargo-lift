@@ -158,7 +158,7 @@ test('the signed Mini App reads the real daily board and publishes a replay-veri
     await expect(menu.locator('#ranking-list li')).toContainText(`${delivered}/6`);
 
     await menu.getByRole('button', { name: 'Закрыть' }).dispatchEvent('click');
-    await page.getByRole('button', { name: 'Пригласить на этот рейс' }).dispatchEvent('click');
+    await page.getByRole('button', { name: 'Вызвать друга' }).dispatchEvent('click');
     await expect.poll(() => calls.filter(action => action === 'share').length).toBe(1);
     await menuButton.dispatchEvent('click');
     const shared = page.waitForResponse(response => new URL(response.url()).pathname === '/api/action' &&
@@ -166,7 +166,7 @@ test('the signed Mini App reads the real daily board and publishes a replay-veri
     releaseShare();
     await shared;
     await expect(menu).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Пригласить на рейс' })).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Вызов на рейс' })).toBeHidden();
   } finally {
     releaseFinish();
     releaseShare();

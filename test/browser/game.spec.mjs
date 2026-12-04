@@ -20,7 +20,7 @@ test('one tap starts the route, all six parcels resolve and one tap rematches im
 
   await expect(page.getByRole('heading', { name: 'Рейс окончен' })).toBeVisible({ timeout: 12_000 });
   await expect(page.getByRole('list', { name: 'Посылки рейса' }).getByRole('listitem')).toHaveCount(6);
-  await page.getByRole('button', { name: 'Ещё раз' }).click();
+  await page.getByRole('button', { name: 'Переиграть' }).click();
   await expect(game).toHaveAttribute('data-box', '0');
   await expect(drop).toBeEnabled();
   expect(errors).toEqual([]);
@@ -40,6 +40,7 @@ test('Telegram challenge submits the browser trace and shows the confirmed compa
   await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({
     contentType: 'text/javascript',
     body: `window.Telegram={WebApp:{initData:'test-fixture',initDataUnsafe:{start_param:${JSON.stringify(token)},user:{id:2}},
+      openTelegramLink(url){window.liftSharePayload=url},
       Serverless:{call(name,query,callback){window.liftTestEndpoint(query).then(value=>callback(null,value))}}}};`
   }));
   await page.clock.install();
@@ -54,9 +55,15 @@ test('Telegram challenge submits the browser trace and shows the confirmed compa
   expect(calls.map(call => call.action)).toEqual(['lookup', 'open', 'finish']);
   expect(calls[1].route).toBe(DEFAULT_ROUTE);
   expect(calls[2].trace).toHaveLength(6);
-  await page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
-  await expect(page.getByRole('textbox', { name: 'Ссылка на рейс' })).toHaveValue(`https://t.me/CargoLiftExampleBot?startapp=${token}`);
+  await page.getByRole('button', { name: 'Вызвать друга' }).click();
+  const invite = `https://t.me/CargoLiftExampleBot?startapp=${token}`;
+  await expect(page.getByRole('textbox', { name: 'Ссылка на рейс' })).toHaveValue(invite);
   await expect(page.getByRole('button', { name: 'Проверить ответ друга' })).toBeVisible();
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  const payload = new URL(await page.evaluate(() => window.liftSharePayload));
+  const result = replay(getRoute(DEFAULT_ROUTE), calls[2].trace);
+  expect(payload.searchParams.get('url')).toBe(invite);
+  expect(payload.searchParams.get('text')).toContain(`Тот же рейс в Drop Duty. У меня ${result.delivered}/6`);
 });
 
 test('a confirmed comparison explains when parcel condition breaks a delivery tie', async ({ page }) => {
@@ -120,8 +127,10 @@ test('a short webview can copy the same route through a selectable field when cl
     await drop.click();
     await page.clock.runFor(6_750);
   }
-  await expect(page.getByRole('button', { name: 'Ещё раз' })).toBeVisible();
-  await page.getByRole('button', { name: 'Пригласить на этот рейс' }).click();
+  await expect(page.getByRole('button', { name: 'Переиграть' })).toBeVisible();
+  const score = await page.locator('#delivered').innerText();
+  await expect(page.locator('#challenge-target')).toHaveText(`Те же посылки. Твой счёт ${score}/6`);
+  await page.getByRole('button', { name: 'Вызвать друга' }).click();
   const field = page.getByRole('textbox', { name: 'Ссылка на рейс' });
   await expect(field).toBeVisible();
   await expect(page.locator('#share-status')).toHaveText('У друга будут те же посылки. Сравните результаты');
