@@ -129,6 +129,84 @@ test('Telegram fullscreen falls back to expand for unsupported clients', async (
   expect(events).toEqual({ calls: ['fullscreen', 'expand', 'expand'], remainingListeners: 0 });
 });
 
+test('Telegram Back closes the route sheet and a rapid reopen stays actionable', async ({ page }) => {
+  await page.unroute('https://telegram.org/js/telegram-web-app.js');
+  await page.route('https://telegram.org/js/telegram-web-app.js', request => request.fulfill({ contentType: 'text/javascript', body: `
+    window.backVisible = false;
+    window.Telegram = { WebApp: { initData: 'fixture', BackButton: {
+      show() { window.backVisible = true; }, hide() { window.backVisible = false; },
+      onClick(handler) { window.pressBack = handler; }
+    } } };
+  ` }));
+  await page.reload();
+  const route = page.getByRole('button', { name: 'Маршруты' });
+  const sheet = page.locator('#route-dialog');
+  await route.click();
+  await expect(sheet).toHaveJSProperty('open', true);
+  expect(await page.evaluate(() => window.backVisible)).toBe(true);
+  const reopened = await page.evaluate(() => {
+    window.pressBack();
+    const closed = !document.querySelector('#route-dialog').open;
+    document.querySelector('#route-menu').click();
+    return closed && document.querySelector('#route-dialog').open;
+  });
+  expect(reopened).toBe(true);
+  await expect(sheet.getByRole('button', { name: 'Начать рейс дня' })).toBeEnabled();
+  await page.evaluate(() => window.pressBack());
+  await expect(sheet).toHaveJSProperty('open', false);
+  await expect.poll(() => page.evaluate(() => window.backVisible)).toBe(false);
+});
+
+test('a closing route sheet lets the player drop immediately and reduced motion removes the exit copy', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: browserName === 'webkit' ? 320 : 390, height: 525 });
+  const route = page.getByRole('button', { name: 'Маршруты' });
+  const game = page.getByRole('main');
+  const result = await page.evaluate(async () => {
+    const sheet = document.querySelector('#route-dialog');
+    document.querySelector('#route-menu').click();
+    await Promise.resolve();
+    const entering = sheet.getAnimations().length;
+    sheet.close();
+    await Promise.resolve();
+    const leaving = document.querySelector('.dialog-exit');
+    document.querySelector('#drop').click();
+    return { entering, leaving: leaving?.inert, hidden: leaving?.getAttribute('aria-hidden') };
+  });
+  expect(result).toEqual({ entering: 1, leaving: true, hidden: 'true' });
+  await expect(game).toHaveAttribute('data-box', '1');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.dialog-exit')).toHaveCount(0);
+  await route.click();
+  const reduced = await page.evaluate(async () => {
+    const sheet = document.querySelector('#route-dialog');
+    const entering = sheet.getAnimations().length;
+    sheet.close();
+    await Promise.resolve();
+    return { entering, leaving: Boolean(document.querySelector('.dialog-exit')) };
+  });
+  expect(reduced).toEqual({ entering: 0, leaving: false });
+});
+
+test('a reduced-motion run can deliver and replay without delaying the paper or controls', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: browserName === 'webkit' ? 320 : 390, height: 525 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  await page.reload();
+  const drop = page.getByRole('button', { name: 'Сбросить посылку' });
+  for (let box = 1; box <= 6; box++) {
+    await drop.dispatchEvent('click');
+    await page.clock.runFor(6_750);
+    await expect(page.getByRole('main')).toHaveAttribute('data-box', String(box));
+  }
+  const receipt = page.locator('#receipt');
+  await expect(receipt).toBeVisible();
+  expect(await receipt.evaluate(element => element.getAnimations().length)).toBe(0);
+  await page.getByRole('button', { name: 'Ещё раз' }).dispatchEvent('click');
+  await expect(receipt).toBeHidden();
+  await expect(drop).toBeEnabled();
+  await expect(drop).toBeFocused();
+});
+
 test('haptics remember the preference and distinguish light contact from a heavy impact', async ({ page }) => {
   const settings = await page.evaluate(async () => {
     const { createHaptics } = await import('/telegram.mjs');
@@ -136,6 +214,7 @@ test('haptics remember the preference and distinguish light contact from a heavy
     const app = {
       isVersionAtLeast: version => version === '6.1',
       HapticFeedback: {
+        selectionChanged: () => pulses.push('release'),
         impactOccurred: intensity => pulses.push(intensity),
         notificationOccurred: type => pulses.push(type)
       }
@@ -143,14 +222,17 @@ test('haptics remember the preference and distinguish light contact from a heavy
     const preferences = new Map();
     const storage = { getItem: key => preferences.get(key), setItem: (key, value) => preferences.set(key, value) };
     const haptics = createHaptics(app, storage);
+    haptics.play({ kind: 'release' });
     haptics.play({ kind: 'contact', mass: 2 });
     haptics.play({ kind: 'contact', mass: 7 });
+    haptics.play({ kind: 'delivered', floor: 2 });
+    haptics.play({ kind: 'delivered', floor: 2 });
     haptics.play({ kind: 'lost' });
     haptics.toggle();
     haptics.play({ kind: 'contact', mass: 7 });
     return { pulses, persisted: createHaptics(app, storage).isEnabled() };
   });
-  expect(settings).toEqual({ pulses: ['light', 'heavy', 'warning'], persisted: false });
+  expect(settings).toEqual({ pulses: ['release', 'light', 'heavy', 'medium', 'warning'], persisted: false });
 });
 
 test('the web fallback can vibrate and mute with blocked storage', async ({ page }) => {
@@ -167,7 +249,7 @@ test('the web fallback can vibrate and mute with blocked storage', async ({ page
     haptics.play({ kind: 'lost' });
     return { pulses, enabled: haptics.isEnabled() };
   });
-  expect(pulses).toEqual([12, 34]);
+  expect(pulses).toEqual([6, 12, 34]);
   expect(enabled).toBe(false);
 });
 

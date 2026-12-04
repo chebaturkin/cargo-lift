@@ -268,13 +268,22 @@ function contactPulse(ctx, impact, age, reducedMotion) {
   ctx.beginPath();
   ctx.ellipse(impact.x, impact.y, radius, radius * .27, 0, 0, Math.PI * 2);
   ctx.stroke();
+  if (!reducedMotion) {
+    for (const direction of [-1, 1]) {
+      const x = impact.x + direction * radius * .82;
+      ctx.beginPath();
+      ctx.moveTo(x, impact.y - 2);
+      ctx.lineTo(x + direction * 7, impact.y - 7 - (1 - fade) * 5);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
 function springOffset(impact, age, reducedMotion) {
-  if (!impact || reducedMotion || age >= 24) return 0;
-  const strength = Math.min(12, impact.mass * 1.65);
-  return strength * (1 - age / 24) ** 3 * Math.cos(age / 4.5);
+  if (!impact || reducedMotion || age >= 26) return 0;
+  const strength = Math.min(13, impact.mass * 2);
+  return strength * (1 - age / 26) ** 2.5 * Math.cos(age / 3.8);
 }
 
 function deckSprings(ctx, base, angle) {
@@ -379,6 +388,21 @@ function gauge(ctx, run) {
   polygon(ctx, Math.abs(run.angle) > 102 ? '#f38c72' : '#f1cc82', [pointer - 3, y + 14], [pointer + 3, y + 14], [pointer, y + 6]);
 }
 
+function landingLine(ctx, run, reducedMotion) {
+  if (run.phase !== 'arrival') return;
+  const seat = reducedMotion ? 1 : ease(progress(run.phaseTicks, 0, 11));
+  const depart = reducedMotion ? Number(run.phaseTicks < closeEnd) : 1 - ease(progress(run.phaseTicks, closeStart, closeEnd));
+  ctx.save();
+  ctx.globalAlpha = seat * depart;
+  ctx.translate(center, 345);
+  ctx.rotate((1 - seat) * -.23);
+  ctx.fillStyle = '#516a73';
+  ctx.fillRect(-43, -3, 86, 6);
+  ctx.fillStyle = run.outgoing.length ? '#f5d381' : '#d6e1e3';
+  for (let x = -37; x < 36; x += 13) ctx.fillRect(x, -1, 9, 2);
+  ctx.restore();
+}
+
 export function createScene(canvas) {
   const ctx = canvas.getContext('2d');
   const motionSetting = matchMedia('(prefers-reduced-motion: reduce)');
@@ -387,6 +411,7 @@ export function createScene(canvas) {
   let lastPreview;
   let lastMastery;
   let lastReduced;
+  const lastFrame = { run: null, preview: null, mastery: false };
   let impact;
   const resize = () => {
     const density = Math.min(devicePixelRatio || 1, 2);
@@ -396,9 +421,13 @@ export function createScene(canvas) {
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
     lastRun = null;
+    if (lastFrame.run) draw(lastFrame.run, lastFrame.preview, { mastery: lastFrame.mastery });
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
+  motionSetting.addEventListener('change', () => {
+    if (lastFrame.run) draw(lastFrame.run, lastFrame.preview, { mastery: lastFrame.mastery });
+  });
 
   function draw(run, preview, { mastery = false } = {}) {
     const reducedMotion = motionSetting.matches;
@@ -409,8 +438,12 @@ export function createScene(canvas) {
     lastPreview = preview?.status;
     lastMastery = mastery;
     lastReduced = reducedMotion;
+    lastFrame.run = run;
+    lastFrame.preview = preview;
+    lastFrame.mastery = mastery;
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     shaft(ctx, run, reducedMotion);
+    landingLine(ctx, run, reducedMotion);
     const unloadBehindDeck = reducedMotion || run.phaseTicks > 26;
     if (unloadBehindDeck) unload(ctx, run, reducedMotion);
     platform(ctx, run, impact?.run === run ? impact : null, reducedMotion);

@@ -88,6 +88,12 @@ test('rapid taps release one box and a paused trip resumes from the same frame',
   await expect(page.locator('#floor')).toHaveText(floor);
   expect(await canvasFrame(page)).toBe(moving);
 
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.clock.runFor(75);
+  await expect(game).toHaveAttribute('data-phase', 'travel');
+  const painted = await page.locator('#shaft').evaluate(canvas => canvas.getContext('2d').getImageData(10, 10, 1, 1).data[3]);
+  expect(painted).toBe(255);
+
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
     document.dispatchEvent(new Event('visibilitychange'));

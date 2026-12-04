@@ -34,6 +34,11 @@
   --radius-machine: 15px;
   --radius-shaft: 8px;
   --radius-key: 8px;
+  --motion-key: 95ms;
+  --motion-state: 135ms;
+  --motion-sheet: 190ms;
+  --motion-paper: 245ms;
+  --motion-ease: cubic-bezier(.2,.72,.24,1);
   --font: 'IBM Plex Sans', 'Segoe UI', sans-serif;
   --mono: 'SFMono-Regular', Consolas, monospace;
   font-family: var(--font);
@@ -146,6 +151,7 @@ button:disabled { cursor: default; }
   box-shadow: inset 0 2px 4px #10181c8a;
   font-size: .68rem;
   font-weight: 600;
+  perspective: 130px;
 }
 .floor-digits { display: flex; gap: 3px; flex: none; }
 .floor-digit { position: relative; display: inline-block; width: 13px; height: 23px; }
@@ -231,11 +237,6 @@ button:disabled { cursor: default; }
 .aim-cue { border-color: #ad8b56; background: #fff3d4; color: #68471d; }
 .aim-cue[data-aim='balanced'], .delivery-cue { border-color: #79956e; background: #e8f4dc; color: #315336; }
 .aim-cue:is([data-aim='miss'], [data-aim='fragile']) { border-color: #b3715e; background: #fbe0d8; color: #8d331e; }
-.delivery-cue { animation: delivery-in 220ms ease-out both; }
-@keyframes delivery-in {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 .machine-foot {
   min-height: 33px;
   display: flex;
@@ -252,6 +253,8 @@ button:disabled { cursor: default; }
 .controls { margin-top: 6px; }
 .instruction { min-height: 18px; margin: 0 1px 7px; font-size: .89rem; font-weight: 650; text-align: center; }
 .instruction:empty { display: none; }
+.main-actions { display: grid; }
+.main-actions > button { grid-area: 1 / 1; }
 .primary, .share { width: 100%; min-height: 53px; border-radius: var(--radius-key); }
 .primary {
   border: 1px solid var(--action-edge);
@@ -442,7 +445,71 @@ button:disabled { cursor: default; }
   #shaft { height: clamp(98px, calc(100svh - 250px - var(--extra-inset-height)), 200px); }
   .game[data-phase='finished'] #shaft { height: clamp(151px, calc(100svh - 277px - var(--extra-inset-height)), 200px); }
 }
+.dialog-exit {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: #263237b9;
+  pointer-events: none;
+}
+.dialog-exit-sheet { position: fixed; inset: auto; margin: 0; max-height: none; overflow: hidden; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sound, .panel-button, .share, .share-dialog button {
+    transition: background-color var(--motion-key), border-color var(--motion-key), color var(--motion-key);
+  }
+  .floor-digit i { transition: background-color var(--motion-key) linear; }
+  .floors span { transition: background-color var(--motion-state), border-color var(--motion-state), color var(--motion-state); }
+  .primary {
+    transition: transform var(--motion-key) var(--motion-ease), box-shadow var(--motion-key),
+      background-color var(--motion-key), color var(--motion-key), border-color var(--motion-key);
+  }
+  .game[data-phase='fall'] #drop { transform: translateY(2px); }
+  .aim-cue { transition: background-color var(--motion-key), border-color var(--motion-key), color var(--motion-key); }
+  .ranking li { animation: ticket-line var(--motion-state) var(--motion-ease); }
+  :is(.share-dialog, .route-dialog)[open]::backdrop { animation: shade-in var(--motion-sheet) var(--motion-ease); }
+  @keyframes ticket-line { from { opacity: .42; transform: translateY(3px); } }
+  @keyframes shade-in { from { opacity: 0; } }
+  @supports (transition-behavior: allow-discrete) {
+    :is(.aim-cue, .delivery-cue, .pause-panel, .comparison, .personal-result, .medal, .receipt-tip, .ranking, .receipt-tools button, .share, .main-actions > button) {
+      transition: opacity var(--motion-state) var(--motion-ease), translate var(--motion-state) var(--motion-ease),
+        background-color var(--motion-key), border-color var(--motion-key), color var(--motion-key),
+        transform var(--motion-key) var(--motion-ease), box-shadow var(--motion-key), display var(--motion-state) allow-discrete;
+    }
+    :is(.aim-cue, .delivery-cue, .pause-panel, .comparison, .personal-result, .medal, .receipt-tip, .ranking, .receipt-tools button, .share, .main-actions > button)[hidden] {
+      opacity: 0;
+      translate: 0 4px;
+      pointer-events: none;
+    }
+    .receipt {
+      clip-path: inset(0 round var(--radius-shaft));
+      transition: opacity var(--motion-paper) var(--motion-ease), clip-path var(--motion-paper) var(--motion-ease),
+        display var(--motion-paper) allow-discrete;
+    }
+    .receipt[hidden] { opacity: 0; clip-path: inset(0 0 100% 0); pointer-events: none; }
+    .receipt-actions { max-height: 0; overflow: clip; transition: max-height var(--motion-sheet) var(--motion-ease); }
+    .receipt-actions:has(.share:not([hidden])) { max-height: 82px; }
+    .machine-foot {
+      max-height: 52px;
+      overflow: clip;
+      transition: max-height var(--motion-state) var(--motion-ease), min-height var(--motion-state) var(--motion-ease),
+        padding var(--motion-state) var(--motion-ease), opacity var(--motion-state), display var(--motion-state) allow-discrete;
+    }
+    .machine-foot[hidden] { min-height: 0; max-height: 0; padding-block: 0; opacity: 0; pointer-events: none; }
+    @starting-style {
+      :is(.aim-cue, .delivery-cue, .pause-panel, .comparison, .personal-result, .medal, .receipt-tip, .ranking, .receipt-tools button, .share):not([hidden]),
+      .game[data-has-receipt] .main-actions > button:not([hidden]) {
+        opacity: 0;
+        translate: 0 4px;
+      }
+      .receipt:not([hidden]) { opacity: .75; clip-path: inset(0 0 100% 0); }
+      .game[data-has-receipt] .machine-foot:not([hidden]) { min-height: 0; max-height: 0; padding-block: 0; opacity: 0; }
+    }
+  }
+}
+@media (max-height: 590px) and (prefers-reduced-motion: no-preference) {
+  #shaft { transition: height var(--motion-sheet) var(--motion-ease); }
+}
 @media (prefers-reduced-motion: reduce) {
   .primary:not(:disabled):active { transform: none; }
-  .delivery-cue { animation: none; }
 }

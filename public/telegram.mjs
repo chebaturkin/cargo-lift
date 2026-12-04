@@ -1,6 +1,6 @@
 const immersiveRequested = new WeakSet();
 const vibrationKey = 'cargo-lift:vibration';
-const vibrationDurations = { contact: 12, lost: 45, arrival: 10, finish: 10 };
+const vibrationDurations = { release: 6, contact: 12, lost: 45, arrival: 7, delivered: 18, finish: 10 };
 
 export function getTelegram() {
   const app = globalThis.Telegram?.WebApp;
@@ -50,6 +50,10 @@ export function requestImmersive(app) {
 export function haptic(app, event) {
   const api = app?.HapticFeedback;
   if (!api || !app.isVersionAtLeast?.('6.1')) return false;
+  if (event.kind === 'release' && typeof api.selectionChanged === 'function') {
+    api.selectionChanged();
+    return true;
+  }
   if (event.kind === 'lost' && typeof api.notificationOccurred === 'function') {
     api.notificationOccurred('warning');
     return true;
@@ -57,6 +61,7 @@ export function haptic(app, event) {
 
   let intensity;
   if (event.kind === 'contact') intensity = event.mass >= 5 ? 'heavy' : 'light';
+  if (event.kind === 'delivered') intensity = 'medium';
   if (event.kind === 'arrival' || event.kind === 'finish') intensity = 'light';
   if (!intensity || typeof api.impactOccurred !== 'function') return false;
   api.impactOccurred(intensity);
@@ -65,6 +70,7 @@ export function haptic(app, event) {
 
 export function createHaptics(app, storage) {
   let enabled = true;
+  let lastDelivery = -Infinity;
   try {
     if (storage === undefined) storage = globalThis.localStorage;
     enabled = storage?.getItem(vibrationKey) !== 'off';
@@ -78,6 +84,11 @@ export function createHaptics(app, storage) {
 
   function play(event) {
     if (!enabled) return;
+    if (event.kind === 'delivered') {
+      const now = performance.now();
+      if (now - lastDelivery < 125) return;
+      lastDelivery = now;
+    }
     try { if (haptic(app, event)) return; } catch { /* Try the browser's vibration API. */ }
     const heavy = event.kind === 'contact' && event.mass >= 5;
     const duration = heavy ? 34 : vibrationDurations[event.kind];

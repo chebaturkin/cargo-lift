@@ -1,5 +1,6 @@
 import { CAMPAIGN, dailyRouteId, getRoute } from './routes.js';
 import { medalFor } from './progress.mjs';
+import { showText } from './motion.mjs';
 
 const medals = { bronze: 'Бронза', silver: 'Серебро', gold: 'Золото' };
 const dateFormat = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -22,7 +23,7 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
 
   function updateDailyDate(route) {
     dailyDate.dateTime = route.date;
-    dailyDate.textContent = dateFormat.format(new Date(`${route.date}T00:00:00Z`));
+    showText(dailyDate, dateFormat.format(new Date(`${route.date}T00:00:00Z`)));
   }
 
   function pick(route) {
@@ -85,14 +86,14 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
     const request = ++tableRequest;
     ranking.hidden = false;
     tableButton.setAttribute('aria-expanded', String(!route));
-    rankingTitle.textContent = 'Подтверждённые результаты';
+    showText(rankingTitle, 'Подтверждённые результаты');
     rankingList.replaceChildren();
     rankingOwn.hidden = true;
     if (!service) {
-      rankingStatus.textContent = 'Таблица доступна при запуске из Telegram.';
+      showText(rankingStatus, 'Таблица доступна при запуске из Telegram.');
       return;
     }
-    rankingStatus.textContent = 'Загружаем результаты с сервера';
+    showText(rankingStatus, 'Загружаем результаты с сервера');
     try {
       if (confirmation) await confirmation;
       if (request !== tableRequest || !dialog.open) return;
@@ -103,8 +104,8 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
       if (!route) {
         updateDailyDate(daily);
       }
-      rankingTitle.textContent = `Подтверждённые результаты · ${dateFormat.format(new Date(`${daily.date}T00:00:00Z`))}`;
-      rankingStatus.textContent = board.entries.length ? '' : 'Подтверждённых рейсов пока нет.';
+      showText(rankingTitle, `Подтверждённые результаты · ${dateFormat.format(new Date(`${daily.date}T00:00:00Z`))}`);
+      showText(rankingStatus, board.entries.length ? '' : 'Подтверждённых рейсов пока нет.');
       rankingList.replaceChildren(...board.entries.map(entry => {
         const row = document.createElement('li');
         const name = document.createElement('strong');
@@ -117,15 +118,15 @@ export function createRouteMenu({ progression, service, selected, select, onOpen
       }));
       if (board.own && !board.entries.some(entry => entry.own)) {
         rankingOwn.hidden = false;
-        rankingOwn.textContent = `Твоё место ${board.own.rank} · ${board.own.delivered}/6 · ${board.own.integrity} баллов`;
+        showText(rankingOwn, `Твоё место ${board.own.rank} · ${board.own.delivered}/6 · ${board.own.integrity} баллов`);
       }
     } catch {
-      if (request === tableRequest && dialog.open) rankingStatus.textContent = 'Не удалось загрузить таблицу. Попробуй ещё раз.';
+      if (request === tableRequest && dialog.open) showText(rankingStatus, 'Не удалось загрузить таблицу. Попробуй ещё раз.');
     }
   }
 
   document.querySelector('#route-menu').addEventListener('click', open);
-  dialog.addEventListener('close', hideRanking);
+  dialog.addEventListener('close', () => { if (!dialog.open) hideRanking(); });
   tableButton.addEventListener('click', () => {
     if (tableButton.getAttribute('aria-expanded') === 'true') hideRanking();
     else void showRanking();
